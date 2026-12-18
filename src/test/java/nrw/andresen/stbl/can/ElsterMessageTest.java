@@ -23,7 +23,7 @@ public class ElsterMessageTest {
         ElsterMessage sut = new ElsterMessage(0x480, new byte[]{(byte)0xfa, (byte)0x01, (byte)0xD6});
         String string = sut.getValue();
         ElsterIndex elsterIndex = sut.getElsterIndex();
-        assertEquals( "UNKOWN_ELSTERINDEX_FFD6", elsterIndex.getName() );
+        assertEquals( "UNKOWN_ELSTERINDEX_00D6", elsterIndex.getName() );
         assertEquals( "PAYLOAD_CORRUPT", string );
 
     }
@@ -562,5 +562,17 @@ public class ElsterMessageTest {
                 (byte) 0x06, (byte) 0x1f, (byte) 0xb4});
         assertEquals("FEHLERFELD_6", sut.getElsterIndex().getName());
         assertEquals("INV H ROTORVEKTOR", sut.getValue());
+    }
+
+    @Test
+    public void testIndexAb0x80UndVorzeichen() throws Exception {
+        // Short form with an index from 0x80 on: the byte is unsigned
+        ElsterMessage kurz = new ElsterMessage("t180722008000050000");
+        assertEquals("ECO_AKZEPTANZ_WW", kurz.getElsterIndex().getName());
+        assertEquals((short) 0x0080, kurz.getElsterIndex().getIndex());
+        // Little endian with a first byte from 0x80 on: 0x80 + 256 * 0x01
+        assertEquals("384", new ElsterMessage("t180722000b80010000").getValue());
+        // 0x8000 in a time program means not used
+        assertEquals("not used", new ElsterMessage("t18072200fa14108000").getValue());
     }
 }

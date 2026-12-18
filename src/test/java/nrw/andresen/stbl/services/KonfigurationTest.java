@@ -350,4 +350,35 @@ public class KonfigurationTest {
         assertTrue(Konfiguration.SOFORT.contains("auswertung.haushalt.alarm"));
         java.nio.file.Files.delete(datei);
     }
+
+    @Test
+    public void testRechteBleibenBeimSpeichern(@TempDir Path ordner) throws Exception {
+        Path datei = ordner.resolve("application.properties");
+        Files.write(datei, DATEI, StandardCharsets.ISO_8859_1);
+        java.util.Set<java.nio.file.attribute.PosixFilePermission> nurBesitzer =
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+        Files.setPosixFilePermissions(datei, nurBesitzer);
+        Konfiguration konfiguration = new Konfiguration(new MockEnvironment(), datei.toString());
+        konfiguration.speichern(Map.of("warnung.antwortquote.min", "85"));
+        // The file holds passwords: it and its copy stay readable for the owner only
+        assertEquals(nurBesitzer, Files.getPosixFilePermissions(datei));
+        assertEquals(nurBesitzer, Files.getPosixFilePermissions(ordner.resolve("application.properties.bak")));
+        konfiguration.speichern(Map.of("warnung.antwortquote.min", "80"));
+        assertEquals(nurBesitzer, Files.getPosixFilePermissions(datei));
+    }
+
+    @Test
+    public void testBucketName() {
+        Konfiguration.Feld bucket = Konfiguration.FELDER.stream().filter(f -> f.name().equals("influx.bucket"))
+                .findFirst().orElseThrow();
+        // What the settings accept, every query accepts too
+        for (String name : List.of("home", "home_assistant", "home-assistant", "stbl.data")) {
+            assertEquals(name, Konfiguration.normalisieren(bucket, name));
+            assertTrue(nrw.andresen.stbl.services.influx.InfluxController.bucketName(name));
+        }
+        for (String name : List.of("a\"b", "a b", "a%b", "a@b")) {
+            assertThrows(IllegalArgumentException.class, () -> Konfiguration.normalisieren(bucket, name));
+            assertFalse(nrw.andresen.stbl.services.influx.InfluxController.bucketName(name));
+        }
+    }
 }

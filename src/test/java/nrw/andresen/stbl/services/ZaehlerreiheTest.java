@@ -56,6 +56,12 @@ public class ZaehlerreiheTest {
         assertEquals(100.0, wallbox.verbrauch(t("2026-01-01"), t("2026-06-01"), false), 1e-9);
         assertNull(wallbox.verbrauch(t("2026-01-01"), t("2026-06-01"), true));
         assertEquals(100.0, wallbox.verbrauch(t("2026-05-01"), t("2026-06-01"), true), 1e-9);
+        // A wallbox is silent for days: with the time of its alarm the last reading still counts, without it not
+        assertNull(wallbox.verbrauch(t("2026-05-01"), t("2026-06-05"), false));
+        Zaehlerreihe still = new Zaehlerreihe(Map.of(), new TreeMap<>(Map.of(t("2026-05-01"), 10.0,
+                t("2026-06-01"), 110.0)), java.time.Duration.ofDays(10));
+        assertEquals(100.0, still.verbrauch(t("2026-05-01"), t("2026-06-05"), false), 1e-9);
+        assertNull(still.verbrauch(t("2026-05-01"), t("2026-06-15"), false));
         Zaehlerreihe leer = new Zaehlerreihe(Map.of(), Map.of());
         assertNull(leer.verbrauch(t("2026-01-01"), t("2026-02-01"), true));
         assertEquals(0.0, leer.verbrauch(t("2026-01-01"), t("2026-02-01"), false), 1e-9);

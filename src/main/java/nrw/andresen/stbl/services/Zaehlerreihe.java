@@ -15,6 +15,8 @@ public final class Zaehlerreihe {
 
     // After the last reading the consumption is not known; a counter reports at least once a day
     static final java.time.Duration NACH_ENDE = java.time.Duration.ofDays(2);
+    // A counter that reports only while electricity flows (wallbox) keeps its last reading for this long instead
+    private final java.time.Duration nachEnde;
     private final TreeMap<Instant, Double> stand = new TreeMap<>();
     // After the last manual reading, while no counter follows yet, the consumption goes on at the rate of the weeks
     // before, at most this long: readings by hand come about once a month
@@ -36,6 +38,16 @@ public final class Zaehlerreihe {
      *                manual reading count
      */
     public Zaehlerreihe(Map<Instant, Double> davor, Map<Instant, Double> zaehler) {
+        this(davor, zaehler, NACH_ENDE);
+    }
+
+    /**
+     * @param nachEnde how long the last reading of the counter counts as the current one: no new value means no
+     *                 consumption for a counter that reports only when its value changes, e.g. the time after which
+     *                 the device raises the alarm for a missing value
+     */
+    public Zaehlerreihe(Map<Instant, Double> davor, Map<Instant, Double> zaehler, java.time.Duration nachEnde) {
+        this.nachEnde = nachEnde.compareTo(NACH_ENDE) < 0 ? NACH_ENDE : nachEnde;
         double summe = 0;
         Double letzter = null;
         Instant ende = null;
@@ -102,7 +114,7 @@ public final class Zaehlerreihe {
     /**
      * Reading at a point in time, interpolated between the readings around it; null before the first reading and
      * between the manual readings and the counter. After the last reading: of manual readings without a counter
-     * yet, estimated at the rate before for up to HOCHRECHNEN; otherwise the last reading for NACH_ENDE, then null.
+     * yet, estimated at the rate before for up to HOCHRECHNEN; otherwise the last reading for nachEnde, then null.
      */
     public Double stand(Instant zeit) {
         Map.Entry<Instant, Double> vorher = stand.floorEntry(zeit);
@@ -111,7 +123,7 @@ public final class Zaehlerreihe {
             return zeit.isAfter(letzte.plus(HOCHRECHNEN)) ? null
                     : vorher.getValue() + rate * (zeit.toEpochMilli() - letzte.toEpochMilli());
         }
-        if (vorher == null || zeit.isAfter(stand.lastKey().plus(NACH_ENDE))
+        if (vorher == null || zeit.isAfter(stand.lastKey().plus(nachEnde))
                 || (lueckeVon != null && zeit.isAfter(lueckeVon) && zeit.isBefore(lueckeBis))) {
             return null;
         }

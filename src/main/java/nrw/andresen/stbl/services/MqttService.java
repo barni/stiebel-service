@@ -290,7 +290,7 @@ public class MqttService {
                 case "Betrieb" -> w.put("betrieb", s.wert());
                 case "Warnungen" -> w.put("warnungen", s.wert());
                 case "Zustand" -> w.put("zustand", s.wert());
-                case "Dienst" -> w.put("dienst", s.wert());
+                case SignalService.DIENST -> w.put("dienst", s.wert());
                 default -> {
                 }
             }

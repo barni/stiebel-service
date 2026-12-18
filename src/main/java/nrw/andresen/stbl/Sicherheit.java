@@ -38,6 +38,21 @@ public class Sicherheit {
     private String passwort;
 
     /**
+     * Without a password in the file the service would accept the empty one, and the key of the remembered login
+     * could be calculated from the public source. A random password for this run is used instead and written to
+     * the log, as Spring Boot does without an own user service.
+     */
+    @jakarta.annotation.PostConstruct
+    void passwortPruefen() {
+        if (passwort == null || passwort.isBlank()) {
+            passwort = java.util.UUID.randomUUID().toString();
+            org.slf4j.LoggerFactory.getLogger(Sicherheit.class).warn("spring.security.user.password is not set. "
+                    + "Password for this run, user " + benutzer + ": " + passwort
+                    + " - set an own one in application.properties");
+        }
+    }
+
+    /**
      * The user from spring.security.user.*, a new object for each request: the cookie of the remembered login is
      * signed with the password, and after a login Spring erases the password in the object it got; with one stored
      * object the cookie was signed without it and was invalid after every restart

@@ -9,6 +9,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -186,5 +187,15 @@ public class UeberwachungTest {
         // High superheat alone, with the EXV still able to open, is no refrigerant warning
         assertTrue(Ueberwachung.heissgasText(104.0, 70.0, 14.0, 6.4, 50.0).endsWith("hohe Last."));
         assertEquals("Heißgas 101 °C", Ueberwachung.heissgasText(101.0, null, 6.6, null, 37.0));
+    }
+
+    @Test
+    public void testNurAktuelleWerte() throws Exception {
+        Instant jetzt = Instant.parse("2026-12-18T10:00:00Z");
+        assertEquals(31.0, Ueberwachung.frisch(new ValueContainer<>(31.0, jetzt.minusSeconds(60)), jetzt), 1e-9);
+        // The CAN bus stopped answering 10 minutes ago: the frozen value is not judged
+        assertThrows(KeinMesswert.class,
+                () -> Ueberwachung.frisch(new ValueContainer<>(31.0, jetzt.minusSeconds(600)), jetzt));
+        assertThrows(KeinMesswert.class, () -> Ueberwachung.frisch(null, jetzt));
     }
 }

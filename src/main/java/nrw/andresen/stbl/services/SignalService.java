@@ -112,19 +112,22 @@ public class SignalService {
         };
     }
 
+    // Name of the signal of the service, also read by MqttService
+    static final String DIENST = "Dienst und CAN-Bus";
+
     static Rahmen.Signal dienst(List<Ueberwachung.Pruefung> pruefungen, Double antwortquote) {
         if (pruefungen.isEmpty()) {
-            return new Rahmen.Signal("Dienst und CAN-Bus", "Prüfung läuft", "neutral", "…", "konfiguration#system");
+            return new Rahmen.Signal(DIENST, "Prüfung läuft", "neutral", "…", "konfiguration#system");
         }
         // Mail that is not set up is a decision, not a fault
         List<String> fehler = pruefungen.stream()
                 .filter(p -> !p.ok() && !(p.name().equals("Mail") && p.text().equals("nicht eingerichtet")))
                 .map(Ueberwachung.Pruefung::name).toList();
         if (!fehler.isEmpty()) {
-            return new Rahmen.Signal("Dienst und CAN-Bus", "Fehler: " + String.join(", ", fehler), "warn", "!",
+            return new Rahmen.Signal(DIENST, "Fehler: " + String.join(", ", fehler), "warn", "!",
                     "konfiguration#system");
         }
-        return new Rahmen.Signal("Dienst und CAN-Bus", "OK" + (antwortquote == null ? ""
+        return new Rahmen.Signal(DIENST, "OK" + (antwortquote == null ? ""
                 : " · Antworten " + Math.round(antwortquote) + " %"), "ok", "✓", "konfiguration#system");
     }
 

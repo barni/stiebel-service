@@ -37,6 +37,17 @@ public class InfluxController {
 
     // Only plain names are put into the Flux query, everything else is rejected
     private static final Pattern SERIES_NAME = Pattern.compile("[A-Za-z0-9_]{1,64}");
+    // Name of a bucket, the same in the settings and in every query: InfluxDB allows more, these characters are
+    // safe inside the quoted name of a Flux query
+    private static final Pattern BUCKET_NAME = Pattern.compile("[A-Za-z0-9._-]{1,64}");
+
+    /**
+     * True if the name can be used as a bucket in a query
+     */
+    public static boolean bucketName(String name) {
+        return name != null && BUCKET_NAME.matcher(name).matches();
+    }
+
 
     static final String AUSGESCHALTET = "InfluxDB ist ausgeschaltet (influx.enabled=false)";
 
@@ -193,7 +204,7 @@ public class InfluxController {
      * Reads one value of the last day from the bucket, throws if the token has no read access
      */
     public void lesen(String bucket) {
-        if (!SERIES_NAME.matcher(bucket).matches()) {
+        if (!bucketName(bucket)) {
             throw new IllegalArgumentException("Unbekannter Bucket: " + bucket);
         }
         client().getQueryApi().query("from(bucket: \"" + bucket + "\") |> range(start: -1d) |> limit(n: 1)", org);
