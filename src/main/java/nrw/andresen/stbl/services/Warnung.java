@@ -12,6 +12,7 @@ public class Warnung {
     private final String name;
     private volatile String regel;
     private volatile Duration verzoegerung;
+    private volatile String handlung = "";
     private Instant bedingungSeit;
     private Instant aktivSeit;
     private String text;
@@ -68,6 +69,18 @@ public class Warnung {
 
     public String getRegel() {
         return regel;
+    }
+
+    /**
+     * What to do when the warning comes, part of the mail; empty without it
+     */
+    public String getHandlung() {
+        return handlung;
+    }
+
+    public Warnung handlung(String handlung) {
+        this.handlung = handlung;
+        return this;
     }
 
     /**

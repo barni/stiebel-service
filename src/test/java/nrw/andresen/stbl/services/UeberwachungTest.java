@@ -198,4 +198,25 @@ public class UeberwachungTest {
                 () -> Ueberwachung.frisch(new ValueContainer<>(31.0, jetzt.minusSeconds(600)), jetzt));
         assertThrows(KeinMesswert.class, () -> Ueberwachung.frisch(null, jetzt));
     }
+
+    @Test
+    public void testMeldungMitVorgeschichte() {
+        java.util.Map<Instant, Double> punkte = new java.util.LinkedHashMap<>();
+        assertEquals("Keine frühere Meldung dieser Art in den gespeicherten Daten der letzten 12 Monate.",
+                Ueberwachung.bisher(punkte));
+        punkte.put(Instant.parse("2026-11-24T06:10:00Z"), 1.0);
+        punkte.put(Instant.parse("2026-11-24T06:30:00Z"), 0.0);
+        // A start without an end, e.g. the service was restarted, counts but has no duration
+        punkte.put(Instant.parse("2026-12-01T10:00:00Z"), 1.0);
+        punkte.put(Instant.parse("2026-12-16T20:08:00Z"), 1.0);
+        punkte.put(Instant.parse("2026-12-16T23:08:00Z"), 0.0);
+        assertEquals("In den letzten 12 Monaten 3-mal, zuletzt am 16.12.2026 21:08. Sie endete nach 20 min bis 3 h.",
+                Ueberwachung.bisher(punkte));
+
+        assertEquals("Gemessen: Heißgas 109 °C\n\nBisher: nie\n\nWas tun: nichts\n\nRegel: über 108 °C",
+                Ueberwachung.meldung("Heißgas 109 °C", "nie", "nichts", "über 108 °C"));
+        assertEquals("Gemessen: x\n\nRegel: r", Ueberwachung.meldung("x", "", "", "r"));
+        Ueberwachung u = new Ueberwachung(1.3, 2.5, 90, 3, 38, 10, 2, 4, 0.15, 2.5, 110, 15, 195, 255);
+        assertTrue(u.getWarnungen().stream().noneMatch(w -> w.getHandlung().isEmpty()));
+    }
 }

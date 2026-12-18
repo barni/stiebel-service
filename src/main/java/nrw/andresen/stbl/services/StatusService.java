@@ -48,6 +48,8 @@ public class StatusService {
     private Zustand zustand;
     @Autowired
     private Anlage anlage;
+    @Autowired(required = false)
+    private Jahresvergleich jahresvergleich;
     // Course of the estimated real power: the apparent power of the inverter converted value by value
     public static final String WIRKLEISTUNG = "Wirkleistung";
 
@@ -249,7 +251,7 @@ public class StatusService {
                 new Uebersicht.Zahl("Wärme", zahl(heute.waermeKWh(), 1), "kWh",
                         "gestern " + zahl(gestern.waermeKWh(), 1, "kWh")),
                 new Uebersicht.Zahl("Strom ≈", zahl(heute.stromKWh(), 1), "kWh",
-                        "gestern " + zahl(gestern.stromKWh(), 1, "kWh")),
+                        "gestern " + zahl(gestern.stromKWh(), 1, "kWh") + kosten(gestern.stromKWh())),
                 new Uebersicht.Zahl("Arbeitszahl ≈", zahl(heute.arbeitszahl(), 1), "",
                         "gestern " + zahl(gestern.arbeitszahl(), 1)),
                 new Uebersicht.Zahl("Abtauungen", String.valueOf(heute.abtauungen()), "",
@@ -302,7 +304,7 @@ public class StatusService {
         InfluxController.History druck = d == null ? leer : d.reihe("Heizungsdruck");
         Double p = wert(wp::getHeizungsdruck);
         kacheln.add(new Uebersicht.Kachel("Heizungsdruck", p == null ? "–" : zahl(p, 2), "bar",
-                (druck.value().length == 0 ? "" : spanne(druck, 2, "bar") + " · ") + "Warnung unter 1,3",
+                (druck.value().length == 0 ? "" : spanne(druck, 2, "bar") + " · ") + druck30("Warnung unter 1,3"),
                 druck.time(), druck.value(), min(druck, -0.05), max(druck, 0.05), "druck",
                 d == null ? null : "Heizungsdruck", 2));
         InfluxController.History hz = d == null ? leer : d.reihe("VerdichterDrehzahlHz");
@@ -480,6 +482,11 @@ public class StatusService {
                 gleich == null ? "–" : zahl(gleich.waermeKWh(), 1)));
         zeilen.add(List.of("Strom kWh ≈", zahl(heute.stromKWh(), 1), zahl(gestern.stromKWh(), 1),
                 gleich == null ? "–" : zahl(gleich.stromKWh(), 1)));
+        Double preis = preis();
+        if (preis != null) {
+            zeilen.add(List.of("Kosten € ≈", zahl(heute.stromKWh() * preis, 2), zahl(gestern.stromKWh() * preis, 2),
+                    gleich == null || gleich.stromKWh() == null ? "–" : zahl(gleich.stromKWh() * preis, 2)));
+        }
         zeilen.add(List.of("Arbeitszahl ≈", zahl(heute.arbeitszahl(), 1), zahl(gestern.arbeitszahl(), 1),
                 gleich == null ? "–" : zahl(gleich.arbeitszahl(), 1)));
         zeilen.add(List.of("Abtauungen", String.valueOf(heute.abtauungen()), String.valueOf(gestern.abtauungen()),
@@ -503,6 +510,8 @@ public class StatusService {
                         Map.entry("Wärme kWh", "Abgegebene Heizwärme laut Wärmezähler der Wärmepumpe."),
                         Map.entry("Strom kWh ≈", "Geschätzte Wirkleistung des Verdichter-Inverters, aufsummiert; ohne Pumpe und "
                                 + "Regelung, daher etwas zu niedrig."),
+                        Map.entry("Kosten € ≈", "Strom mal Arbeitspreis aus den Einstellungen, ohne Grundpreis. "
+                                + "Wie der Strom geschätzt und ohne Pumpe und Regelung, daher etwas zu niedrig."),
                         Map.entry("Arbeitszahl ≈", "Wärme ÷ Strom des Tages. Wegen des geschätzten Stroms eher etwas zu hoch."),
                         Map.entry("Abtauungen", "Heute und gestern: vom Dienst erkannte Abtauungen (Kreislaufumkehr, etwa "
                                 + "2 Minuten). Vergleichstage: Wiederanläufe nach einer Pause unter "
@@ -963,6 +972,34 @@ public class StatusService {
         double min = w.stream().mapToDouble(Double::doubleValue).min().orElse(0);
         double max = w.stream().mapToDouble(Double::doubleValue).max().orElse(0);
         return " In den abgeschlossenen Saisons " + zahl(min, stellen) + "–" + zahl(max, stellen) + ".";
+    }
+
+    /**
+     * Price of electricity in € per kWh from the settings, null without it
+     */
+    private Double preis() {
+        return jahresvergleich == null ? null : jahresvergleich.getPreis();
+    }
+
+    /**
+     * " (2,74 €)" for an amount of electricity, empty without a price
+     */
+    private String kosten(double kWh) {
+        Double preis = preis();
+        return preis == null ? "" : " (" + zahl(kWh * preis, 2) + " €)";
+    }
+
+    /**
+     * "bei 30 °C 1,75" from the page Zustand: the pressure without the swing by the water temperature; the given
+     * text before the first calculation or without a steady run in the last days
+     */
+    private String druck30(String sonst) {
+        try {
+            Double bar = zustand.getDruck30();
+            return bar == null ? sonst : "bei 30 °C " + zahl(bar, 2);
+        } catch (Exception e) {
+            return sonst;
+        }
     }
 
     /**

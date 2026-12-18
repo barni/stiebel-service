@@ -593,6 +593,13 @@ public class Jahresvergleich {
         }
     }
 
+    /**
+     * Price of electricity in € per kWh, null if not set
+     */
+    public Double getPreis() {
+        return preis;
+    }
+
     @Value("${auswertung.strompreis:}")
     void setPreis(String preis) {
         String p = preis == null ? "" : preis.trim().replace(',', '.');
