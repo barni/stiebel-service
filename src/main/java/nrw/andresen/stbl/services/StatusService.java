@@ -135,6 +135,18 @@ public class StatusService {
         }
     }
 
+    /**
+     * The value if it was received within the last minutes, null if it is missing or outdated
+     */
+    private static <T extends java.io.Serializable> T aktuell(
+            java.util.concurrent.Callable<ValueContainer<T>> quelle, Instant jetzt) {
+        try {
+            return Ueberwachung.frisch(quelle.call(), jetzt);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static String zahl(double wert, int stellen, String einheit) {
         return zahl(wert, stellen) + (einheit.isEmpty() ? "" : " " + einheit);
     }
@@ -143,9 +155,10 @@ public class StatusService {
      * State right now: running, defrosting or standing still, with the numbers of today
      */
     private Uebersicht.Jetzt jetzt(Verlauf24h.Daten d) {
-        Boolean laeuft = wert(wp::isVerdichterOn);
-        Boolean abtauung = wert(wp::isAbtauung);
         Instant jetzt = Instant.now();
+        // Only current values: with a dead CAN bus the last answer would show "Heizt" for good
+        Boolean laeuft = aktuell(wp::isVerdichterOn, jetzt);
+        Boolean abtauung = aktuell(wp::isAbtauung, jetzt);
         List<Uebersicht.Zahl> heute = heuteZahlen();
         if (Boolean.TRUE.equals(abtauung)) {
             return new Uebersicht.Jetzt("Taut ab", "abtauen", "üblich 2 bis 5 Minuten", "Der Kreislauf läuft "
@@ -153,7 +166,7 @@ public class StatusService {
                     + "Heizwasser.", null, heute);
         }
         if (laeuft == null) {
-            return new Uebersicht.Jetzt("Keine Daten", "neutral", "vom CAN-Bus kam noch keine Antwort", null, null,
+            return new Uebersicht.Jetzt("Keine Daten", "neutral", "vom CAN-Bus kommt keine aktuelle Antwort", null, null,
                     heute);
         }
         if (laeuft) {

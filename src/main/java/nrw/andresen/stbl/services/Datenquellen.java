@@ -78,7 +78,7 @@ public class Datenquellen {
                 continue;
             }
             String bucket = name.startsWith("auswertung.aussentemp") ? aussen : haushalt;
-            if (!NAME.matcher(bucket).matches()) {
+            if (!InfluxController.bucketName(bucket)) {
                 continue;
             }
             neu.put(name, entity);

@@ -114,7 +114,9 @@ public class CanBus {
             new Mitlesen(0x500, 0x480, ROH_07A8, true),
             new Mitlesen(0x500, 0x480, ROH_0A36, true),
             new Mitlesen(0x500, 0x480, FREQUENZ_ANFORDERUNG, true));
-    private final AtomicBoolean running = new AtomicBoolean(false);
+    // Flag of the consumer of the current connection; every connection has its own, so the consumer of the one
+    // before ends for sure: with one shared flag it slept through the 100 ms of a restart and ran on for good
+    private volatile AtomicBoolean running = new AtomicBoolean(false);
     private volatile Instant letzteAntwort;
     // Time of the last alert about a USB restart and the restarts since then, see checkUSBisAlive
     private Instant letzteMeldung;
@@ -147,8 +149,11 @@ public class CanBus {
 
     private void startUsbTin() {
         try {
-            running.set(true);
-            Thread consumer = new Thread(new Consumer());
+            running.set(false);
+            AtomicBoolean aktiv = new AtomicBoolean(true);
+            running = aktiv;
+            Thread consumer = new Thread(new Consumer(aktiv), "can-consumer");
+            consumer.setDaemon(true);
             consumer.start();
 
             usbtin = new SynchronizedUSBtin(canStatistik);
@@ -262,9 +267,17 @@ public class CanBus {
             canStatistik.getrennt();
             logger.info("Closing the USBtin");
             usbtin.closeCANChannel();
-            usbtin.disconnect();
         } catch (Exception e) {
             logger.error("Error during shutdown. ", e);
+        }
+        // In its own step: closing the channel fails after a start that did not get through, and the serial port
+        // would stay open and block every later connection
+        try {
+            if (usbtin != null) {
+                usbtin.disconnect();
+            }
+        } catch (Exception e) {
+            logger.error("Error during disconnect. ", e);
         }
     }
 
@@ -272,9 +285,15 @@ public class CanBus {
      * Moves the received answers from the queue of the USBtin thread into the map
      */
     private class Consumer implements Runnable {
+        private final AtomicBoolean aktiv;
+
+        Consumer(AtomicBoolean aktiv) {
+            this.aktiv = aktiv;
+        }
+
         public void run() {
             ElsterMessage msg;
-            while (running.get()) {
+            while (aktiv.get()) {
                 while ((msg = queue.poll()) != null) {
                     msgs.put(msg.getElsterIndex().getIndex(), msg);
                     msgsKnoten.put(schluessel(msg.getId(), msg.getElsterIndex().getIndex()), msg);

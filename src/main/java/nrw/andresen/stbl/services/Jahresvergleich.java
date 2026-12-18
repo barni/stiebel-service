@@ -715,6 +715,21 @@ public class Jahresvergleich {
                 java.util.Collections.unmodifiableList(gradtageMonate), pv);
     }
 
+    @Autowired(required = false)
+    private Konfiguration konfiguration;
+    // Without an alarm the device may be silent for any time, e.g. a wallbox that is rarely used
+    private static final Duration OHNE_ALARM = Duration.ofDays(366);
+
+    /**
+     * How long the last reading of a counter counts: the time after which the missing value raises the alarm, set
+     * per device. Home Assistant stores a counter only when it changes, so a wallbox is silent for days and used
+     * nothing in that time; with 2 days its consumption of the month and the year dropped out of the comparison.
+     */
+    private Duration still(String zaehler) {
+        Integer stunden = konfiguration == null ? null : konfiguration.alarmStunden(zaehler);
+        return stunden == null ? Ueberwachung.GERAET_STILL : stunden == 0 ? OHNE_ALARM : Duration.ofHours(stunden);
+    }
+
     /**
      * Readings of every device: the earlier ones as they are, the counter as the last value of each day
      */
@@ -726,7 +741,7 @@ public class Jahresvergleich {
                     : influx.werte(reiheFlux(bucket, g.zaehlerDavor(), false));
             Map<Instant, Double> zaehler = g.zaehler().isEmpty() ? Map.of()
                     : influx.werte(reiheFlux(bucket, g.zaehler(), true));
-            neu.put(g.name(), new Zaehlerreihe(davor, zaehler));
+            neu.put(g.name(), new Zaehlerreihe(davor, zaehler, still(g.zaehler())));
         }
         return neu;
     }
@@ -735,7 +750,7 @@ public class Jahresvergleich {
      * All readings of a counter in kWh, with taeglich the last of each day (Home Assistant stores every change)
      */
     static String reiheFlux(String bucket, String entity, boolean taeglich) {
-        pruefen(bucket);
+        pruefenBucket(bucket);
         pruefen(entity);
         return (taeglich ? "import \"timezone\"\noption location = timezone.location(name: \"Europe/Berlin\")\n" : "")
                 + "from(bucket: \"" + bucket + "\") |> range(start: 2010-01-01T00:00:00Z)"
@@ -1071,7 +1086,7 @@ public class Jahresvergleich {
      * same line as Waermepumpe.wirkleistung, then one mean per minute and the sum of the minutes in kWh
      */
     static String flux(String bucket, Instant von, Instant bis) {
-        pruefen(bucket);
+        pruefenBucket(bucket);
         return String.format(Locale.ROOT, """
                         from(bucket: "%s")
                           |> range(start: %s, stop: %s)
@@ -1087,7 +1102,7 @@ public class Jahresvergleich {
      * First or last reading of a Home Assistant counter in kWh from von to bis, one per table
      */
     static String zaehlerFlux(String bucket, String entity, Instant von, Instant bis, String funktion) {
-        pruefen(bucket);
+        pruefenBucket(bucket);
         pruefen(entity);
         if (!funktion.equals("first") && !funktion.equals("last")) {
             throw new IllegalArgumentException("Ungültige Funktion: " + funktion);
@@ -1095,6 +1110,12 @@ public class Jahresvergleich {
         return "from(bucket: \"" + bucket + "\") |> range(start: " + von + ", stop: " + bis + ")"
                 + " |> filter(fn: (r) => r._measurement == \"kWh\" and r._field == \"value\" and r.entity_id == \""
                 + entity + "\") |> " + funktion + "()";
+    }
+
+    private static void pruefenBucket(String bucket) {
+        if (!InfluxController.bucketName(bucket)) {
+            throw new IllegalArgumentException("Ungültiger Name: " + bucket);
+        }
     }
 
     private static void pruefen(String name) {

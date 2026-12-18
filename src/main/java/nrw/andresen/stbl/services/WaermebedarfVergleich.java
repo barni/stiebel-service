@@ -454,7 +454,10 @@ public class WaermebedarfVergleich {
     }
 
     private static void pruefeNamen(String bucket, String measurement, String entity) {
-        for (String name : new String[]{bucket, measurement, entity == null ? "x" : entity}) {
+        if (!InfluxController.bucketName(bucket)) {
+            throw new IllegalArgumentException("Ungültiger Name: " + bucket);
+        }
+        for (String name : new String[]{measurement, entity == null ? "x" : entity}) {
             if (!NAME.matcher(name).matches()) {
                 throw new IllegalArgumentException("Ungültiger Name: " + name);
             }

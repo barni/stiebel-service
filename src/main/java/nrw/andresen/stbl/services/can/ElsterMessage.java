@@ -188,7 +188,8 @@ public class ElsterMessage  {
 
             return elsterTable.findByIndex(index);
         } else {
-            short index = internalMessage.getData()[2];
+            // Unsigned: an index from 0x80 on would otherwise become 0xFF80 and so on
+            short index = (short) (internalMessage.getData()[2] & 0xff);
             return elsterTable.findByIndex(index);
 
         }
@@ -272,14 +273,14 @@ public class ElsterMessage  {
                 value =  String.format("%.2f",  (float)(s/100f));
                 break;
             case et_time_domain:
-                if (s == 0x8000)
+                if ((s & 0xffff) == 0x8000)
                     value =  "not used";
                 else
                     value =  String.format("%02d:%02d-%02d:%02d", ((s >> 8)/4),
                             (15*((s>>8)*4)), ((s & 0xff) / 4), (15*(s % 4)));
                 break;
             case et_little_endian:
-                value =  String.format("%d", ((s >> 8) + 256*(s & 0xff)));
+                value =  String.format("%d", (((s >> 8) & 0xff) + 256*(s & 0xff)));
                 break;
             case et_default:
             case et_dev_id:

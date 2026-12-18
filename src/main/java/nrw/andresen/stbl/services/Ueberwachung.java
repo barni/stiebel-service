@@ -435,8 +435,10 @@ public class Ueberwachung {
     @Scheduled(initialDelay = 120000, fixedRate = 60000)
     public synchronized void pruefen() {
         Instant jetzt = Instant.now();
+        // Every value is used only while it is current: the getters return the last answer however old, and with a
+        // dead CAN bus a frozen speed would count as a running compressor and a frozen defrost as a long one
         try {
-            double bar = wp.getHeizungsdruck().getValue();
+            double bar = frisch(wp.getHeizungsdruck(), jetzt);
             melden(druck, bar < druckMin + (druck.isAktiv() ? DRUCK_HYSTERESE_BAR : 0),
                     "Heizungsdruck " + zahl(bar) + " bar", jetzt);
             melden(druckHoch, bar > druckMax - (druckHoch.isAktiv() ? DRUCK_HYSTERESE_BAR : 0),
@@ -455,15 +457,15 @@ public class Ueberwachung {
         }
         boolean laeuft = false;
         try {
-            laeuft = wp.getVerdichterDrehzahl().getValue() > 0;
+            laeuft = frisch(wp.getVerdichterDrehzahl(), jetzt) > 0;
         } catch (Exception e) {
-            // unknown, counts as not running
+            // unknown or outdated, counts as not running
         }
         if (laeuft || letzterLauf == null) {
             letzterLauf = jetzt;
         }
         try {
-            merken(aussentempVerlauf, new Messung(jetzt, wp.getAussentemp().getValue()), frostOhneLauf);
+            merken(aussentempVerlauf, new Messung(jetzt, frisch(wp.getAussentemp(), jetzt)), frostOhneLauf);
             Double aussen = mittel(aussentempVerlauf, jetzt.minus(frostOhneLauf), jetzt);
             if (aussen != null) {
                 melden(keinHeizbetrieb, keinHeizbetrieb(letzterLauf, aussen, jetzt, frostOhneLauf, frostAussentemp),
@@ -474,13 +476,13 @@ public class Ueberwachung {
             // no current value, keep the state
         }
         try {
-            double bar = wp.getNiederdruck().getValue();
+            double bar = frisch(wp.getNiederdruck(), jetzt);
             melden(niederdruck, laeuft && bar < niederdruckMin, "Niederdruck " + kurz(bar) + " bar", jetzt);
         } catch (Exception e) {
             // no current value, keep the state
         }
         try {
-            double grad = wp.getHeissgasTemp().getValue();
+            double grad = frisch(wp.getHeissgasTemp(), jetzt);
             String text = grad > heissgasMax
                     ? heissgasText(grad, wert(wp::getVerdichterDrehzahl), wert(wp::getIstUeberhitzung),
                     wert(wp::getSollUeberhitzung), wert(wp::getOeffnungsgradExv))
@@ -490,31 +492,31 @@ public class Ueberwachung {
             // no current value, keep the state
         }
         try {
-            melden(abtauung, wp.isAbtauung().getValue(), "Abtauung läuft", jetzt);
+            melden(abtauung, frisch(wp.isAbtauung(), jetzt), "Abtauung läuft", jetzt);
         } catch (Exception e) {
             // no current value, keep the state
         }
         try {
-            double volt = wp.getSpannungInverter().getValue();
+            double volt = frisch(wp.getSpannungInverter(), jetzt);
             melden(spannung, volt < spannungMin || volt > spannungMax, "Spannung " + kurz(volt) + " V", jetzt);
         } catch (Exception e) {
             // no current value, keep the state
         }
         try {
-            double bar = wp.getHochdruck().getValue();
+            double bar = frisch(wp.getHochdruck(), jetzt);
             melden(hochdruck, bar > hochdruckMax, "Hochdruck " + zahl(bar) + " bar", jetzt);
         } catch (Exception e) {
             // no current value, keep the state
         }
         try {
             // Only while the compressor heats: during the defrost the flow is colder than the return
-            double kelvin = wp.getSpreizung().getValue();
+            double kelvin = frisch(wp.getSpreizung(), jetzt);
             melden(spreizung, laeuft && kelvin > spreizungMax, "Spreizung " + zahl(kelvin) + " K", jetzt);
         } catch (Exception e) {
             // no current value, keep the state
         }
         try {
-            boolean an = wp.isDHC_1On().getValue() || wp.isDHC_2On().getValue();
+            boolean an = frisch(wp.isDHC_1On(), jetzt) || frisch(wp.isDHC_2On(), jetzt);
             melden(heizstab, an, "Heizstab an", jetzt);
         } catch (Exception e) {
             // no current value, keep the state
@@ -529,7 +531,7 @@ public class Ueberwachung {
             // no complete minute yet
         }
         try {
-            Integer proStunde = startsInDerLetztenStunde(startsVerlauf, wp.getVerdichterStarts(), jetzt);
+            Integer proStunde = startsInDerLetztenStunde(startsVerlauf, frischerWert(wp.getVerdichterStarts(), jetzt), jetzt);
             if (proStunde != null) {
                 melden(starts, proStunde > startsProStundeMax, proStunde + " Starts in der letzten Stunde", jetzt);
             }
@@ -542,6 +544,24 @@ public class Ueberwachung {
                         && !p.name().equals(MQTT))
                 .map(p -> p.name() + ": " + p.text()).toList();
         melden(dienst, !fehler.isEmpty(), String.join("; ", fehler), jetzt);
+    }
+
+    // The values come every 20 or 60 s; older than this they are not judged
+    static final Duration MAX_ALTER_WERT = Duration.ofMinutes(5);
+
+    /**
+     * The value if it was received within MAX_ALTER_WERT, otherwise an exception like a missing value
+     */
+    static <T extends java.io.Serializable> T frisch(ValueContainer<T> wert, Instant jetzt) throws KeinMesswert {
+        return frischerWert(wert, jetzt).getValue();
+    }
+
+    static <T extends java.io.Serializable> ValueContainer<T> frischerWert(ValueContainer<T> wert, Instant jetzt) throws KeinMesswert {
+        if (wert == null || wert.getValue() == null || wert.getTimestamp() == null
+                || wert.getTimestamp().isBefore(jetzt.minus(MAX_ALTER_WERT))) {
+            throw new KeinMesswert("kein aktueller Wert");
+        }
+        return wert;
     }
 
     private void melden(Warnung warnung, boolean bedingung, String text, Instant jetzt) {
@@ -708,7 +728,7 @@ public class Ueberwachung {
     private Pruefung aktuell(String name, String bucket, String einheit, String entity, Duration maxAlter,
                              String erklaerung) {
         String e = entity.trim();
-        if (!ENTITY.matcher(e).matches() || !ENTITY.matcher(bucket).matches()) {
+        if (!ENTITY.matcher(e).matches() || !InfluxController.bucketName(bucket)) {
             return new Pruefung(name, false, "ungültiger Name " + e, erklaerung);
         }
         try {

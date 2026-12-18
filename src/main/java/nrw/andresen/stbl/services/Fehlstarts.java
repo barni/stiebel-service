@@ -104,6 +104,9 @@ public class Fehlstarts {
         }
     }
 
+    // Start of the running season the finished seasons were read up to
+    private volatile LocalDate abgeschlossenBis;
+
     public Fehlstarts(@Value("${auswertung.fehlstarts.start:}") String start) {
         this.startEinstellung = start;
         this.start = Datenbeginn.ersterTag(start);
@@ -120,13 +123,15 @@ public class Fehlstarts {
         try {
             LocalDate saisonStart = saisonStart(LocalDate.now(ZONE));
             Instant jetzt = Instant.now();
-            if (abgeschlossen == null) {
+            // Also after 1 July: the season that just ended moves to the finished ones
+            if (abgeschlossen == null || !saisonStart.equals(abgeschlossenBis)) {
                 if (datenbeginn != null) {
                     start = datenbeginn.ab(startEinstellung, start);
                 }
                 List<Saison> saisons = saisons(ereignisse(start.atStartOfDay(ZONE).toInstant(),
                         saisonStart.atStartOfDay(ZONE).toInstant()), null);
                 abgeschlossen = saisons;
+                abgeschlossenBis = saisonStart;
             }
             Ereignisse aktuell = ereignisse(saisonStart.atStartOfDay(ZONE).toInstant(), jetzt);
             List<Saison> saisons = saisons(aktuell, saisonName(saisonStart));

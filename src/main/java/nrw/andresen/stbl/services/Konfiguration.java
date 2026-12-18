@@ -129,7 +129,7 @@ public class Konfiguration {
             new Feld("auswertung.zustand.start", AUSWERTUNG, "Zustand ab", "", Typ.DATUM, null, 0, 0,
                     "Erste Heizsaison für den Zustand und die Alterung. Leer: ab dem ersten gespeicherten Wert; "
                     + "Saisons ohne Außentemperatur bleiben leer."),
-            new Feld("auswertung.aussentemp.bucket", AUSWERTUNG, "Bucket der Außentemperatur", "", Typ.NAME, "", 0,
+            new Feld("auswertung.aussentemp.bucket", AUSWERTUNG, "Bucket der Außentemperatur", "", Typ.TEXT, "", 0,
                     0, "InfluxDB-Bucket mit der Außentemperatur aus Home Assistant. Leer: Bucket des Dienstes."),
             new Feld("auswertung.aussentemp.entity", AUSWERTUNG, "Entity der Außentemperatur", "", Typ.NAME, "", 0,
                     0, "Home-Assistant-Entity der Außentemperatur. Leer: der eigene Wert der Wärmepumpe, gespeichert "
@@ -137,7 +137,7 @@ public class Konfiguration {
             new Feld("auswertung.aussentemp.alarm", AUSWERTUNG, "Außentemperatur: Warnung nach Stunden ohne Wert",
                     "h", Typ.GANZZAHL, "2", 0, 8760, "Warnung, wenn die Außentemperatur aus Home Assistant so lange "
                     + "keinen Wert liefert. 0: keine Warnung."),
-            new Feld("auswertung.haushalt.bucket", AUSWERTUNG, "Bucket des Hauszählers", "", Typ.NAME, "", 0, 0,
+            new Feld("auswertung.haushalt.bucket", AUSWERTUNG, "Bucket des Hauszählers", "", Typ.TEXT, "", 0, 0,
                     "InfluxDB-Bucket mit dem Hauszähler und den Zählern der Geräte aus Home Assistant. Leer: Bucket des "
                     + "Dienstes."),
             new Feld("auswertung.haushalt.zaehler", AUSWERTUNG, "Entity des Hauszählers", "", Typ.NAME, "", 0, 0,
@@ -520,6 +520,13 @@ public class Konfiguration {
                 return wert;
             }
             case TEXT -> {
+                // A bucket is checked like every query checks it: a name saved here must be readable later
+                if (feld.name().endsWith(".bucket")) {
+                    if (!wert.isEmpty() && !nrw.andresen.stbl.services.influx.InfluxController.bucketName(wert)) {
+                        throw new IllegalArgumentException("nur Buchstaben, Ziffern und . _ -, höchstens 64 Zeichen");
+                    }
+                    return wert;
+                }
                 return passend(TEXT, wert, "nur Buchstaben, Ziffern und . _ % + @ -, höchstens 128 Zeichen");
             }
             case URL -> {
@@ -567,9 +574,18 @@ public class Konfiguration {
      */
     public synchronized void speichern(Map<String, String> werte) throws IOException {
         List<String> zeilen = ersetzen(Files.readAllLines(datei, ZEICHENSATZ), werte);
-        Files.copy(datei, datei.resolveSibling(datei.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING);
+        // The file holds passwords: the copy and the new file keep its permissions, e.g. 600, instead of the default
+        Files.copy(datei, datei.resolveSibling(datei.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.COPY_ATTRIBUTES);
         // Written next to the file and moved, so a failure does not leave half a file
         Path neu = datei.resolveSibling(datei.getFileName() + ".neu");
+        Files.deleteIfExists(neu);
+        try {
+            Files.createFile(neu, java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                    Files.getPosixFilePermissions(datei)));
+        } catch (UnsupportedOperationException e) {
+            // no POSIX permissions on this file system, the default is all there is
+        }
         Files.write(neu, zeilen, ZEICHENSATZ);
         Files.move(neu, datei, StandardCopyOption.REPLACE_EXISTING);
     }
