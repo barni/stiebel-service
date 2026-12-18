@@ -15,6 +15,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -71,6 +72,19 @@ public class Zustand {
     // the four refills 2022-04-05, 2024-02-15, 2025-04-28, 2026-10-13)
     static final double NACHFUELLEN_SPRUNG = 0.12;
     static final double NACHFUELLEN_DAUERHAFT = 0.1;
+    // Heating pressure at 30 °C: the pressure of the steady run minus this much per K of water temperature (mean
+    // of flow and return) above 30 °C. Slope of the daily means across the days, the same in all winters 2021 to
+    // 2026; within a day it is only about half. Without it the pressure moves 0.3 bar with the heating and a loss
+    // of a few hundredths is not visible.
+    static final double DRUCK_JE_K = 0.028;
+    // A day counts with at least 1 h of steady run, a mean of 7 days with at least 3 days
+    static final int MIN_FENSTER_DRUCK30 = 6;
+    static final int MIN_TAGE_DRUCK30 = 3;
+    static final int MIN_TAGE_VERLUST = 14;
+    // Loss at 30 °C: the winters 2021 to 2026 lost 0.16 to 0.21 bar from October to March, about 0.035 bar per
+    // month, in steps (57 to 75 % of it in the strongest quarter of the weeks), so one month alone says little
+    static final double VERLUST_WINTER_BAR = 0.22;
+    static final double VERLUST_MONAT_BAR = 0.06;
     // Saturation (dew line) of R410A: absolute pressure in bar and temperature in °C
     private static final double[][] R410A = {{2.70, -30}, {3.30, -25}, {3.99, -20}, {4.80, -15}, {5.73, -10},
             {6.79, -5}, {7.99, 0}, {9.34, 5}, {10.86, 10}, {12.55, 15}, {14.43, 20}, {16.5, 25}, {18.9, 30},
@@ -96,6 +110,9 @@ public class Zustand {
     // Seasons that are over do not change and are read only once
     private final Map<String, Saison> fertig = new ConcurrentHashMap<>();
     private volatile Ergebnis ergebnis;
+    // Daily heating pressure at 30 °C from November to March per season, e.g. "2026/27"
+    private final Map<String, SortedMap<LocalDate, Double>> druck30 = new ConcurrentHashMap<>();
+    private volatile Double druck30Aktuell;
 
     /**
      * Values of one temperature band in one season; the means are null below MIN_TAGE days
@@ -273,8 +290,10 @@ public class Zustand {
                 }
                 saisons.add(saison);
             }
-            ergebnis = new Ergebnis(List.copyOf(saisons), pruefungen(saisons, nachfuellungen), unvollstaendig,
-                    Instant.now(), nachfuellungen);
+            Instant jetzt = Instant.now();
+            ergebnis = new Ergebnis(List.copyOf(saisons), pruefungen(saisons, nachfuellungen,
+                    new TreeMap<>(druck30), heute), unvollstaendig, jetzt, nachfuellungen);
+            druck30Speichern(saisons, heute, jetzt);
             // With a season missing the newest season could be another one, so nothing is reported
             if (!unvollstaendig) {
                 melden(ergebnis.pruefungen(), ergebnis.berechnet());
@@ -282,6 +301,28 @@ public class Zustand {
         } catch (Exception e) {
             logger.warn("Condition over the seasons could not be calculated: " + e.getMessage());
         }
+    }
+
+    /**
+     * Keeps the heating pressure at 30 °C of the last 7 days of the running season and stores it as
+     * WP_Heizungsdruck30, so its course can be shown like the other values
+     */
+    private void druck30Speichern(List<Saison> saisons, LocalDate heute, Instant jetzt) {
+        SortedMap<LocalDate, Double> reihe = saisons.isEmpty() ? null : druck30.get(saisons.getLast().name());
+        Double wert = reihe == null || reihe.isEmpty() || reihe.lastKey().isBefore(heute.minusDays(7)) ? null
+                : mittel7(reihe, reihe.lastKey());
+        druck30Aktuell = wert;
+        if (wert != null) {
+            influx.storePoints(List.of(influx.createPoint("Heizungsdruck30",
+                    new nrw.andresen.stbl.services.can.ValueContainer<>(wert, jetzt))));
+        }
+    }
+
+    /**
+     * Heating pressure at 30 °C water temperature, mean of the last 7 days with a steady run; null without it
+     */
+    public Double getDruck30() {
+        return druck30Aktuell;
     }
 
     /**
@@ -391,13 +432,15 @@ public class Zustand {
         if (!winterVon.isBefore(winterBis)) {
             return saison;
         }
-        Betrieb betrieb = betrieb(vergleich.mittelwerte("WP_LeistungInverter", "10m", winterVon, winterBis),
+        Map<Instant, Double> leistung = vergleich.mittelwerte("WP_LeistungInverter", "10m", winterVon, winterBis);
+        Map<Instant, Double> vorlauf = vergleich.mittelwerte("WP_VorlaufIstTemp", "10m", winterVon, winterBis);
+        Map<Instant, Double> ruecklauf = vergleich.mittelwerte("WP_RuecklaufIstTemp", "10m", winterVon, winterBis);
+        Map<Instant, Double> druck10m = vergleich.mittelwerte("WP_Heizungsdruck", "10m", winterVon, winterBis);
+        Betrieb betrieb = betrieb(leistung,
                 vergleich.mittelwerte("WP_Niederdruck", "10m", winterVon, winterBis),
-                vergleich.mittelwerte("WP_Hochdruck", "10m", winterVon, winterBis),
-                vergleich.mittelwerte("WP_VorlaufIstTemp", "10m", winterVon, winterBis),
-                vergleich.mittelwerte("WP_RuecklaufIstTemp", "10m", winterVon, winterBis),
-                vergleich.aussentemperaturMittel("10m", winterVon, winterBis),
-                vergleich.mittelwerte("WP_Heizungsdruck", "10m", winterVon, winterBis), nachfuellMonate);
+                vergleich.mittelwerte("WP_Hochdruck", "10m", winterVon, winterBis), vorlauf, ruecklauf,
+                vergleich.aussentemperaturMittel("10m", winterVon, winterBis), druck10m, nachfuellMonate);
+        druck30.put(name, druck30(leistung, vorlauf, ruecklauf, druck10m));
         return new Saison(saison.name(), saison.laufend(), saison.heiztage(), saison.arbeitszahl(), saison.kalt(),
                 saison.mild(), saison.fehlstartsJe1000(), saison.druckWinter(), betrieb);
     }
@@ -467,6 +510,122 @@ public class Zustand {
         }
         return new Betrieb(median(verdampfer, MIN_FENSTER), median(verfluessiger, MIN_FENSTER),
                 median(spreizung, MIN_FENSTER), median(schwankung, MIN_MONATE_DRUCK));
+    }
+
+    /**
+     * Heating pressure at 30 °C water temperature per day: mean of the 10 minute windows of the steady run, each
+     * corrected by DRUCK_JE_K per K of the mean of flow and return; days with less than 1 h of steady run are left out
+     */
+    static SortedMap<LocalDate, Double> druck30(Map<Instant, Double> leistung, Map<Instant, Double> vorlauf,
+                                                Map<Instant, Double> ruecklauf, Map<Instant, Double> druck) {
+        Map<LocalDate, List<Double>> tage = new TreeMap<>();
+        for (Map.Entry<Instant, Double> e : leistung.entrySet()) {
+            Instant t = e.getKey();
+            Double vl = vorlauf.get(t);
+            Double rl = ruecklauf.get(t);
+            Double p = druck.get(t);
+            if (vl == null || rl == null || p == null || e.getValue() < LAUF_STETIG_W
+                    || leistung.getOrDefault(t.minus(FENSTER), 0d) < LAUF_STETIG_W) {
+                continue;
+            }
+            tage.computeIfAbsent(t.atZone(ZONE).toLocalDate(), d -> new ArrayList<>())
+                    .add(p - DRUCK_JE_K * ((vl + rl) / 2 - 30));
+        }
+        SortedMap<LocalDate, Double> reihe = new TreeMap<>();
+        tage.forEach((tag, werte) -> {
+            if (werte.size() >= MIN_FENSTER_DRUCK30) {
+                reihe.put(tag, werte.stream().mapToDouble(Double::doubleValue).average().orElse(0));
+            }
+        });
+        return reihe;
+    }
+
+    /**
+     * Mean of the days from 6 days before to the given day, null with less than 3 days
+     */
+    static Double mittel7(SortedMap<LocalDate, Double> reihe, LocalDate bis) {
+        var teil = reihe.subMap(bis.minusDays(6), bis.plusDays(1)).values();
+        return teil.size() < MIN_TAGE_DRUCK30 ? null
+                : teil.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+    }
+
+    /**
+     * Loss of heating pressure at 30 °C in the running winter against the same span of the winters before
+     *
+     * @param reihen daily pressure at 30 °C per season, sorted by the name of the season
+     * @param heute  only a season with values in the last 14 days is rated
+     */
+    static Pruefung druckverlustWinter(SortedMap<String, SortedMap<LocalDate, Double>> reihen,
+                                       List<Nachfuellung> nachfuellungen, LocalDate heute) {
+        String name = "Druckverlust im Winter bei 30 °C";
+        String regel = "beobachten ab " + ZustandSeite.zahl(VERLUST_MONAT_BAR, 2) + " bar in 30 Tagen oder "
+                + ZustandSeite.zahl(VERLUST_WINTER_BAR, 2) + " bar seit Beginn, auffällig bei mehr als "
+                + ZustandSeite.zahl(VERLUST_MONAT_BAR, 2) + " bar in zwei Monaten nacheinander oder mehr als "
+                + ZustandSeite.zahl(VERLUST_WINTER_BAR, 2) + " bar vor März";
+        String methode = "Der Heizungsdruck steigt mit der Wassertemperatur um etwa "
+                + ZustandSeite.zahl(DRUCK_JE_K, 3) + " bar je K. Hier ist er im ruhigen Lauf des Verdichters auf "
+                + "30 °C umgerechnet (Mittel aus Vor- und Rücklauf), je Tag gemittelt und über 7 Tage geglättet, "
+                + "ab November oder ab der letzten Nachfüllung. Der Verlust kommt in Stufen, oft nach dem ersten "
+                + "Frost; ein einzelner Monat sagt wenig. Verliert die Anlage deutlich mehr als in den Wintern "
+                + "davor: Heizkreisverteiler, Sicherheitsventil und automatische Entlüfter auf Wasser prüfen.";
+        List<LocalDate> gefuellt = nachfuellungen.stream().map(n -> n.zeit().atZone(ZONE).toLocalDate()).toList();
+        List<String> namen = new ArrayList<>(reihen.keySet());
+        SortedMap<LocalDate, Double> reihe = namen.isEmpty() ? new TreeMap<>() : reihen.get(namen.getLast());
+        // After a refill in the winter the comparison starts again two days later
+        for (LocalDate tag : gefuellt) {
+            if (!reihe.isEmpty() && !tag.isBefore(reihe.firstKey()) && !tag.isAfter(reihe.lastKey())) {
+                reihe = new TreeMap<>(reihe.tailMap(tag.plusDays(2)));
+            }
+        }
+        if (reihe.size() < MIN_TAGE_VERLUST || reihe.lastKey().isBefore(heute.minusDays(MIN_TAGE_VERLUST))) {
+            return new Pruefung(name, null, null, null, "bar", 2, "zu wenige Daten", methode, null, regel,
+                    Verlauf.LEER);
+        }
+        LocalDate von = reihe.firstKey().plusDays(6);
+        LocalDate bis = reihe.lastKey();
+        Double anfang = mittel7(reihe, von);
+        Double jetzt = mittel7(reihe, bis);
+        if (anfang == null || jetzt == null) {
+            return new Pruefung(name, null, null, null, "bar", 2, "zu wenige Daten", methode, null, regel,
+                    Verlauf.LEER);
+        }
+        double verlust = anfang - jetzt;
+        Double vor30 = mittel7(reihe, bis.minusDays(30));
+        Double vor60 = mittel7(reihe, bis.minusDays(60));
+        Double monat = vor30 == null ? null : vor30 - jetzt;
+        Double monatDavor = vor30 == null || vor60 == null ? null : vor60 - vor30;
+        // The same span of the winters before, without those with a refill in it
+        List<Double> werte = new ArrayList<>();
+        for (int i = 0; i < namen.size() - 1; i++) {
+            int jahre = namen.size() - 1 - i;
+            SortedMap<LocalDate, Double> alt = reihen.get(namen.get(i));
+            LocalDate a = von.minusYears(jahre);
+            LocalDate b = bis.minusYears(jahre);
+            Double start = mittel7(alt, a);
+            Double ende = mittel7(alt, b);
+            boolean nachgefuellt = gefuellt.stream().anyMatch(t -> !t.isBefore(a.minusDays(6)) && !t.isAfter(b));
+            werte.add(start == null || ende == null || nachgefuellt ? null : start - ende);
+        }
+        List<Double> davor = werte.stream().filter(java.util.Objects::nonNull).toList();
+        Double vorher = davor.isEmpty() ? null : davor.subList(Math.max(0, davor.size() - VERGLEICH_SAISONS),
+                davor.size()).stream().mapToDouble(Double::doubleValue).average().orElse(0);
+        werte.add(verlust);
+        boolean vorMaerz = bis.getMonthValue() >= 11 || bis.getMonthValue() <= 2;
+        boolean zweiMonate = monat != null && monatDavor != null && monat > VERLUST_MONAT_BAR
+                && monatDavor > VERLUST_MONAT_BAR;
+        String status = zweiMonate || (vorMaerz && verlust > VERLUST_WINTER_BAR) ? "auffällig"
+                : (monat != null && monat > VERLUST_MONAT_BAR) || verlust > VERLUST_WINTER_BAR ? "beobachten"
+                : "unauffällig";
+        String hinweis = "Bei 30 °C jetzt " + ZustandSeite.zahl(jetzt, 2) + " bar, am " + datum(von) + " "
+                + ZustandSeite.zahl(anfang, 2) + " bar"
+                + (monat == null ? "" : "; in den letzten 30 Tagen " + ZustandSeite.zahl(monat, 2) + " bar Verlust")
+                + ". Der Vergleich ist derselbe Abschnitt der Winter davor. " + methode;
+        return new Pruefung(name, namen.getLast() + " (seit " + datum(von) + ")", verlust, vorher, "bar", 2, status,
+                hinweis, null, regel, new Verlauf(List.copyOf(namen), werte));
+    }
+
+    private static String datum(LocalDate tag) {
+        return String.format("%02d.%02d.", tag.getDayOfMonth(), tag.getMonthValue());
     }
 
     /**
@@ -613,6 +772,13 @@ public class Zustand {
      */
     static List<Pruefung> pruefungen(List<Saison> saisons) {
         return pruefungen(saisons, List.of());
+    }
+
+    static List<Pruefung> pruefungen(List<Saison> saisons, List<Nachfuellung> nachfuellungen,
+                                     SortedMap<String, SortedMap<LocalDate, Double>> druck30, LocalDate heute) {
+        List<Pruefung> p = new ArrayList<>(pruefungen(saisons, nachfuellungen));
+        p.add(druckverlustWinter(druck30, nachfuellungen, heute));
+        return p;
     }
 
     static List<Pruefung> pruefungen(List<Saison> saisons, List<Nachfuellung> nachfuellungen) {

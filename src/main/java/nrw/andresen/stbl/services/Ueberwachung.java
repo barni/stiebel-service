@@ -184,6 +184,7 @@ public class Ueberwachung {
         this.frostStunden = frostStunden;
         this.abtauungMinuten = abtauungMinuten;
         regelnSetzen();
+        handlungenSetzen();
     }
 
     /**
@@ -200,6 +201,44 @@ public class Ueberwachung {
     private String erfahrung(String key) {
         String s = erfahrung.get(key);
         return s == null ? "" : " " + s;
+    }
+
+    /**
+     * What to do for each warning, the third part of the mail
+     */
+    private void handlungenSetzen() {
+        hochdruck.handlung("Endet die Warnung nach wenigen Minuten: nur beobachten. Bleibt sie oder kommt sie "
+                + "wieder: prüfen, ob Heizkreise geschlossen sind, und den Schmutzfilter ansehen. Schaltet die "
+                + "Wärmepumpe mit einer Störung ab, den Kundendienst rufen.");
+        spreizung.handlung("Prüfen, ob Heizkreise geschlossen sind (Stellantriebe, Raumregler), und Schmutzfilter "
+                + "und Umwälzpumpe ansehen. Kommt die Warnung an mehreren Tagen, den Installateur fragen.");
+        druck.handlung("Heizungswasser nachfüllen. Kommt die Warnung bald nach dem Nachfüllen wieder, das Leck "
+                + "suchen lassen.");
+        druckHoch.handlung("Unter 3 bar besteht keine Eile. Schwankt der Druck beim Heizen stark, das "
+                + "Ausdehnungsgefäß (Vordruck) vom Installateur prüfen lassen.");
+        keinHeizbetrieb.handlung("Gleich am Gerät nachsehen: Anzeige des Wärmepumpenmanagers, Sicherungen, "
+                + "EVU-Sperre. Bei einer Störung den Kundendienst rufen, das Haus kühlt sonst aus.");
+        druckAbfall.handlung("Heute nachsehen, ob Wasser austritt: Heizkreisverteiler, Sicherheitsventil, "
+                + "Wärmepumpe. Ohne sichtbares Wasser den Druck weiter beobachten, auf der Seite Zustand steht der "
+                + "Druckverlust im Winter bei 30 °C.");
+        niederdruck.handlung("Den Verdampfer ansehen. Ist er stark vereist, die nächste Abtauung abwarten. "
+                + "Wiederholt sich die Warnung ohne Eis, den Kundendienst den Kältekreis prüfen lassen.");
+        heissgas.handlung("Eine einzelne Meldung bei Frost oder hoher Last: nichts tun, die Wärmepumpe begrenzt die "
+                + "Temperatur selbst. Häuft sie sich bei mildem Wetter, den Kundendienst das Kältemittel prüfen "
+                + "lassen.");
+        abtauung.handlung("Am Außengerät nachsehen, ob Eis am Verdampfer bleibt und das Tauwasser abläuft. Bleibt "
+                + "nach der Abtauung Eis stehen, den Kundendienst rufen.");
+        spannung.handlung("Meist liegt es am Stromnetz und endet von selbst: beobachten. Hält es an oder kommt es "
+                + "täglich, den Netzbetreiber fragen.");
+        heizstab.handlung("Prüfen, ob es so kalt ist, dass der Heizstab zuheizen darf, oder ob die Wärmepumpe mit "
+                + "einer Störung steht. Läuft er bei mildem Wetter, Störung und Einstellungen prüfen.");
+        antwortquote.handlung("Die Heizung läuft unabhängig davon weiter, es fehlen nur Messwerte. Hält es an, "
+                + "Adapter und Kabel am CAN-Bus prüfen.");
+        starts.handlung("Eine einzelne Stunde: nichts tun. Kommt die Warnung über Tage, die Einstellungen prüfen "
+                + "(Wärmebedarf, Heizkurve).");
+        dienst.handlung("Die Heizung ist nicht betroffen, es fehlen nur Daten. Die genannte Prüfung auf der "
+                + "Statusseite ansehen; liefert ein Zähler aus Home Assistant kurz nichts, endet das meist von "
+                + "selbst.");
     }
 
     /**
@@ -565,10 +604,103 @@ public class Ueberwachung {
     }
 
     private void melden(Warnung warnung, boolean bedingung, String text, Instant jetzt) {
+        boolean war = warnung.isAktiv();
         if (warnung.pruefen(bedingung, text, jetzt)) {
             logger.warn("Warning " + warnung.getName() + ": " + text);
-            mail.sendAlert("Wärmepumpe: " + warnung.getName(), text + "\n\n" + warnung.getRegel());
+            mail.sendAlert("Wärmepumpe: " + warnung.getName(), meldung(text, bisher(warnung, jetzt),
+                    warnung.getHandlung(), warnung.getRegel()));
+            speichern(warnung, 1, jetzt);
+        } else if (war && !warnung.isAktiv()) {
+            speichern(warnung, 0, jetzt);
         }
+    }
+
+    // The earlier warnings of the same kind are read this far back
+    private static final Duration RUECKBLICK = Duration.ofDays(365);
+    private static final java.time.format.DateTimeFormatter ZEITPUNKT = java.time.format.DateTimeFormatter
+            .ofPattern("dd.MM.yyyy HH:mm").withZone(ZoneId.of("Europe/Berlin"));
+
+    /**
+     * Stores start (1) and end (0) of a warning as WP_Warnung_<name>, e.g. WP_Warnung_HeissgasHeiss, so the next
+     * mail can say how often it came before and how long it lasted
+     */
+    private void speichern(Warnung warnung, int wert, Instant jetzt) {
+        try {
+            if (influx != null && influx.isAktiv()) {
+                influx.storePoints(List.of(influx.createPoint("Warnung_" + Zustand.schluessel(warnung.getName()),
+                        new ValueContainer<>((double) wert, jetzt))));
+            }
+        } catch (Exception e) {
+            logger.warn("Warning could not be stored: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Sentence about the earlier warnings of this kind, empty if they cannot be read
+     */
+    private String bisher(Warnung warnung, Instant jetzt) {
+        try {
+            if (influx == null || !influx.isAktiv()) {
+                return "";
+            }
+            return bisher(influx.werte("from(bucket: \"" + influx.getBucket() + "\") |> range(start: -"
+                    + RUECKBLICK.toDays() + "d) |> filter(fn: (r) => r._measurement == \"WP_Warnung_"
+                    + Zustand.schluessel(warnung.getName()) + "\" and r._field == \"value\")"));
+        } catch (Exception e) {
+            logger.warn("Earlier warnings could not be read: " + e.getMessage());
+            return "";
+        }
+    }
+
+    /**
+     * "In den letzten 12 Monaten 3-mal, zuletzt am 16.12.2026 21:08. Sie endete nach 20 min bis 3 h." from the
+     * stored starts (1) and ends (0) sorted by time; a start without an end (restart of the service) has no duration
+     */
+    static String bisher(Map<Instant, Double> punkte) {
+        List<Instant> beginn = new ArrayList<>();
+        List<Duration> dauer = new ArrayList<>();
+        Instant offen = null;
+        for (Map.Entry<Instant, Double> p : punkte.entrySet()) {
+            if (p.getValue() >= 1) {
+                beginn.add(p.getKey());
+                offen = p.getKey();
+            } else if (offen != null) {
+                dauer.add(Duration.between(offen, p.getKey()));
+                offen = null;
+            }
+        }
+        if (beginn.isEmpty()) {
+            return "Keine frühere Meldung dieser Art in den gespeicherten Daten der letzten 12 Monate.";
+        }
+        StringBuilder s = new StringBuilder("In den letzten 12 Monaten " + beginn.size() + "-mal, zuletzt am "
+                + ZEITPUNKT.format(beginn.getLast()) + ".");
+        if (!dauer.isEmpty()) {
+            Duration min = dauer.stream().min(Duration::compareTo).orElseThrow();
+            Duration max = dauer.stream().max(Duration::compareTo).orElseThrow();
+            s.append(" Sie endete nach ").append(dauer(min));
+            if (!dauer(min).equals(dauer(max))) {
+                s.append(" bis ").append(dauer(max));
+            }
+            s.append(".");
+        }
+        return s.toString();
+    }
+
+    /**
+     * Text of the mail: what was measured, how often it came before, what to do and the rule
+     */
+    static String meldung(String text, String bisher, String handlung, String regel) {
+        StringBuilder s = new StringBuilder("Gemessen: ").append(text);
+        if (bisher != null && !bisher.isEmpty()) {
+            s.append("\n\nBisher: ").append(bisher);
+        }
+        if (handlung != null && !handlung.isEmpty()) {
+            s.append("\n\nWas tun: ").append(handlung);
+        }
+        if (regel != null && !regel.isEmpty()) {
+            s.append("\n\nRegel: ").append(regel);
+        }
+        return s.toString();
     }
 
     /**

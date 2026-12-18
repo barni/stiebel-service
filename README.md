@@ -148,6 +148,17 @@ before you rely on it.
   Seasons that are over are read once, the current one every 6 hours. When a check gets worse a mail is sent, for
   auffällig also by Pushover; the ratings are stored as `WP_Zustand_<check>`, so a restart does not report them
   again, and getting better is not reported.
+- **Heating pressure at 30 °C**: the pressure rises about 0.028 bar per K of water temperature, so a loss of a few
+  hundredths is hidden in the raw value. The page Zustand converts the pressure of the steady run to 30 °C (mean of
+  flow and return), per day, and rates the loss since November (or since the last refill) against the same span of
+  the winters before: beobachten from 0.06 bar in 30 days or 0.22 bar in the winter, auffällig with more than
+  0.06 bar in two months in a row or more than 0.22 bar before March. The current value is shown on the tile of
+  the overview and stored as `WP_Heizungsdruck30` with every calculation.
+- **Mail of a warning**: what was measured, how often this warning came in the last 12 months and how long it
+  lasted, what to do, and the rule. Start and end of every warning are stored as `WP_Warnung_<name>` (1 and 0), e.g.
+  `WP_Warnung_HeissgasHeiss`; the history therefore begins with this version.
+- **Costs**: with `auswertung.strompreis` the overview shows the electricity of today and yesterday also in €,
+  like the comparison of the years.
 - **Warnings** checked every minute, shown on the status page and as JSON from `/ueberwachung`; a mail is sent when a
   warning becomes active: heating pressure below `warnung.heizungsdruck.min` (default 1.3 bar) or above
   `warnung.heizungsdruck.max` (default 2.5 bar), heating element on,

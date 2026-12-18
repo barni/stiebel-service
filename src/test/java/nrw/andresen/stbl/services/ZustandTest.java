@@ -341,4 +341,79 @@ public class ZustandTest {
         assertTrue(ZustandSeite.render(null, null).contains("wird berechnet"));
         assertTrue(ZustandSeite.render(null, "InfluxDB ist aus").contains("InfluxDB ist aus"));
     }
+
+    @Test
+    public void testDruckBei30Grad() {
+        // Two days: steady run with 35 °C water and 1.94 bar, then 30 °C and 1.80 bar: both 1.80 bar at 30 °C
+        Map<Instant, Double> leistung = new java.util.TreeMap<>();
+        Map<Instant, Double> vorlauf = new java.util.TreeMap<>();
+        Map<Instant, Double> ruecklauf = new java.util.TreeMap<>();
+        Map<Instant, Double> druck = new java.util.TreeMap<>();
+        Instant start = Instant.parse("2026-12-01T05:00:00Z");
+        for (int tag = 0; tag < 3; tag++) {
+            // The third day has only 30 minutes of run and does not count
+            for (int i = 0; i < (tag == 2 ? 3 : 12); i++) {
+                Instant t = start.plusSeconds(86400L * tag + 600L * i);
+                leistung.put(t, 900.0);
+                vorlauf.put(t, tag == 0 ? 37.5 : 32.5);
+                ruecklauf.put(t, tag == 0 ? 32.5 : 27.5);
+                druck.put(t, tag == 0 ? 1.94 : 1.80);
+            }
+        }
+        java.util.SortedMap<LocalDate, Double> reihe = Zustand.druck30(leistung, vorlauf, ruecklauf, druck);
+        assertEquals(2, reihe.size());
+        assertEquals(1.80, reihe.get(LocalDate.of(2026, 12, 1)), 1e-9);
+        assertEquals(1.80, reihe.get(LocalDate.of(2026, 12, 2)), 1e-9);
+    }
+
+    private static java.util.SortedMap<LocalDate, Double> winter(int jahr, int tage, double start, double jeTag,
+                                                                  int stufeAb, double stufe) {
+        java.util.SortedMap<LocalDate, Double> reihe = new java.util.TreeMap<>();
+        for (int i = 0; i < tage; i++) {
+            reihe.put(LocalDate.of(jahr, 11, 1).plusDays(i), start - jeTag * i - (i >= stufeAb ? stufe : 0));
+        }
+        return reihe;
+    }
+
+    @Test
+    public void testDruckverlustWinter() {
+        LocalDate heute = LocalDate.of(2026, 12, 18);
+        java.util.SortedMap<String, java.util.SortedMap<LocalDate, Double>> reihen = new java.util.TreeMap<>();
+        assertEquals("zu wenige Daten", Zustand.druckverlustWinter(reihen, List.of(), heute).status());
+        // 0.001 bar per day in all winters: 0.041 bar from the first week to the last one of 48 days
+        reihen.put("2024/25", winter(2024, 150, 1.85, 0.001, 999, 0));
+        reihen.put("2025/26", winter(2025, 150, 1.90, 0.001, 999, 0));
+        reihen.put("2026/27", winter(2026, 48, 1.82, 0.001, 999, 0));
+        Zustand.Pruefung p = Zustand.druckverlustWinter(reihen, List.of(), heute);
+        assertEquals("unauffällig", p.status());
+        assertEquals(0.041, p.wert(), 1e-9);
+        assertEquals(0.041, p.vorher(), 1e-9);
+        assertEquals("2026/27 (seit 07.11.)", p.saison());
+        assertEquals(List.of("2024/25", "2025/26", "2026/27"), p.verlauf().namen());
+        assertTrue(p.hinweis().startsWith("Bei 30 °C jetzt 1,78 bar, am 07.11. 1,82 bar; in den letzten 30 Tagen "
+                + "0,03 bar Verlust."), p.hinweis());
+
+        // A step of 0.07 bar in the last weeks: more than 0.06 bar in 30 days, only observed
+        reihen.put("2026/27", winter(2026, 48, 1.82, 0.001, 35, 0.07));
+        assertEquals("beobachten", Zustand.druckverlustWinter(reihen, List.of(), heute).status());
+        // More than 0.22 bar before March
+        reihen.put("2026/27", winter(2026, 48, 1.82, 0.001, 10, 0.2));
+        assertEquals("auffällig", Zustand.druckverlustWinter(reihen, List.of(), heute).status());
+        // 0.003 bar per day: more than 0.06 bar in each of the last two months
+        reihen.put("2026/27", winter(2026, 80, 1.82, 0.003, 999, 0));
+        assertEquals("auffällig", Zustand.druckverlustWinter(reihen, List.of(), LocalDate.of(2027, 1, 19)).status());
+
+        // A refill in the winter: the comparison starts two days later, the winter before with a refill has no value
+        reihen.put("2026/27", winter(2026, 48, 1.60, 0.001, 20, -0.25));
+        List<Zustand.Nachfuellung> gefuellt = List.of(
+                new Zustand.Nachfuellung(Instant.parse("2025-12-05T12:00:00Z"), 0.2, null),
+                new Zustand.Nachfuellung(Instant.parse("2026-11-21T12:00:00Z"), 0.25, 0.2));
+        p = Zustand.druckverlustWinter(reihen, gefuellt, heute);
+        assertEquals("unauffällig", p.status());
+        assertEquals("2026/27 (seit 29.11.)", p.saison());
+        assertNull(p.verlauf().werte().get(1));
+
+        // The winter is over or the heat pump did not run for two weeks: nothing to rate
+        assertEquals("zu wenige Daten", Zustand.druckverlustWinter(reihen, List.of(), heute.plusDays(30)).status());
+    }
 }
