@@ -30,8 +30,16 @@ before you rely on it.
   until the next defrost; standing still: the controller integral that starts it at −1000), the numbers of today
   against yesterday, tiles with the course of the last 24 hours (outdoor temperature, estimated electricity, heating
   pressure, compressor), a timeline of the electricity, the defrosts and the flow, return and outdoor temperatures,
-  failures and checks. The courses are read from InfluxDB at most once a minute.
-- **Plant** `/anlage` with all current values, the warnings, the fault list and the evaluations. A
+  failures and checks. The courses are read from InfluxDB at most once a minute. The arrows and the date field above
+  the timeline show a day of the past from midnight to midnight (`/status?tag=2026-12-17`). A bar per run of the
+  compressor shows at the pointer or on a tap its time, electricity, heat, COP, highest flow temperature and
+  defrosts, estimated from the 10 minute means. A value that changes lights up briefly and numbers count to the
+  new value; the sign in front of the state turns while heating. No movement with "reduce motion" set in the
+  system.
+- **Plant** `/anlage` starts with a drawing of the plant: outdoor unit, hydraulic module, buffer and heating
+  circuits with the current temperatures, flow, pressure and power. The fan turns while heating, the water moves
+  in the pipes while it flows, the outdoor unit turns blue while defrosting and the booster heater red when it is
+  on. Values older than 5 minutes are not shown. Below it all current values, the warnings, the fault list and the evaluations. A
   click on a value that is stored in InfluxDB shows its course
   as chart, selectable for 6 h, 24 h, 7 days, 30 days or 1 year (from `/history/<name>?range=6h|24h|7d|30d|1y`,
   name as in InfluxDB without `WP_`, e.g. `/history/VorlaufIstTemp?range=7d`; means over 1 min to 12 h, default

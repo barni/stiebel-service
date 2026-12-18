@@ -147,8 +147,15 @@ public class StblController {
     }
 
     @RequestMapping(value = "/status", produces = "text/html;charset=UTF-8")
-    public String status() throws Exception{
-        return statusService.getStatus();
+    public String status(@org.springframework.web.bind.annotation.RequestParam(required = false) String tag)
+            throws Exception {
+        java.time.LocalDate datum = null;
+        try {
+            datum = tag == null || tag.isBlank() ? null : java.time.LocalDate.parse(tag);
+        } catch (java.time.format.DateTimeParseException e) {
+            // not a date: the last 24 hours
+        }
+        return statusService.getStatus(datum);
     }
 
     /**

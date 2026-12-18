@@ -160,8 +160,19 @@ public class InfluxController {
      * Like history, with a step applied to every stored value before the means, e.g. a map
      */
     public History history(String name, Duration range, Duration window, String schritt) {
+        return history(name, flux(bucket, name, range, window, schritt));
+    }
+
+    /**
+     * Mean values of the stored value name between two times, e.g. one day, one per window
+     */
+    public History history(String name, Instant von, Instant bis, Duration window) {
+        return history(name, flux(bucket, name, von, bis, window));
+    }
+
+    private History history(String name, String flux) {
         List<FluxRecord> records = new ArrayList<>();
-        for (FluxTable table : client().getQueryApi().query(flux(bucket, name, range, window, schritt), org)) {
+        for (FluxTable table : client().getQueryApi().query(flux, org)) {
             records.addAll(table.getRecords());
         }
         records.sort(Comparator.comparing(FluxRecord::getTime));
@@ -258,12 +269,21 @@ public class InfluxController {
         return flux(bucket, name, range, window, "");
     }
 
+    static String flux(String bucket, String name, Instant von, Instant bis, Duration window) {
+        return flux(bucket, name, "start: " + von.truncatedTo(java.time.temporal.ChronoUnit.SECONDS) + ", stop: "
+                + bis.truncatedTo(java.time.temporal.ChronoUnit.SECONDS), window, "");
+    }
+
     static String flux(String bucket, String name, Duration range, Duration window, String schritt) {
+        return flux(bucket, name, "start: -" + range.toSeconds() + "s", window, schritt);
+    }
+
+    private static String flux(String bucket, String name, String spanne, Duration window, String schritt) {
         if (name == null || !SERIES_NAME.matcher(name).matches()) {
             throw new IllegalArgumentException("Unbekannter Wert: " + name);
         }
         return "from(bucket: \"" + bucket + "\")"
-                + " |> range(start: -" + range.toSeconds() + "s)"
+                + " |> range(" + spanne + ")"
                 + " |> filter(fn: (r) => r._measurement == \"WP_" + name + "\" and r._field == \"value\")"
                 + (schritt.isEmpty() ? "" : " |> " + schritt)
                 + " |> aggregateWindow(every: " + window.toSeconds() + "s, fn: mean, createEmpty: false)"

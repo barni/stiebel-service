@@ -74,6 +74,18 @@ public class StatusService {
      * @return HTML page
      */
     public String getStatus() {
+        return getStatus(null);
+    }
+
+    /**
+     * @param tag day of the past shown in the timeline, null or not in the past: the last 24 hours
+     */
+    public String getStatus(java.time.LocalDate tag) {
+        ZoneId zone = ZoneId.systemDefault();
+        java.time.LocalDate heute = java.time.LocalDate.now(zone);
+        if (tag != null && !tag.isBefore(heute)) {
+            tag = null;
+        }
         StatusPage page = new StatusPage();
         page.kopf(signale.kopf("status", ""), "Wärmepumpe");
         if (!influx.isAktiv()) {
@@ -83,7 +95,11 @@ public class StatusService {
         page.oben(Uebersicht.jetzt(jetzt(d)));
         page.oben(Uebersicht.kacheln(kacheln(d)));
         if (d != null) {
-            page.oben(Uebersicht.zeitleiste(zeitleiste(d), ZoneId.systemDefault()));
+            Verlauf24h.Daten gezeigt = tag == null ? d : verlauf24h.get(tag, zone);
+            long ende = gezeigt.geholt().toEpochMilli();
+            long start = tag == null ? ende - Verlauf24h.SPANNE.toMillis()
+                    : tag.atStartOfDay(zone).toInstant().toEpochMilli();
+            page.oben(Uebersicht.zeitleiste(zeitleiste(gezeigt, start, ende, tag, heute), zone));
             page.verlaufDialog();
         }
         page.bereich(null);
@@ -110,6 +126,7 @@ public class StatusService {
             // Without InfluxDB: no courses of the values and none of the cards that are calculated from stored values
             page.ohneVerlauf();
         }
+        page.oben(Schema.html(bild()));
         page.bereich("Meldungen", "meldungen");
         warnungen(page);
         fehlerliste(page);
@@ -149,6 +166,30 @@ public class StatusService {
         }
     }
 
+    /**
+     * Values of the drawing of the plant, only current ones
+     */
+    private Schema.Bild bild() {
+        Instant jetzt = Instant.now();
+        Boolean laeuft = aktuell(wp::isVerdichterOn, jetzt);
+        Boolean abtauung = aktuell(wp::isAbtauung, jetzt);
+        Double durchfluss = aktuell(wp::getVolumenstrom, jetzt);
+        Double schein = aktuell(wp::getLeistungInverter, jetzt);
+        Double vorlauf = aktuell(wp::getVorlaufFein, jetzt);
+        Double ruecklauf = aktuell(wp::getRuecklaufFein, jetzt);
+        Double aussen = aktuell(wp::getAussentempWpm, jetzt);
+        return new Schema.Bild(Boolean.TRUE.equals(abtauung) ? "abtauen" : laeuft == null ? "unbekannt"
+                : laeuft ? "heizt" : "steht",
+                durchfluss != null && durchfluss > 0.5,
+                Boolean.TRUE.equals(aktuell(wp::isDHC_1On, jetzt)) || Boolean.TRUE.equals(aktuell(wp::isDHC_2On, jetzt)),
+                aussen != null ? aussen : aktuell(wp::getAussentemp, jetzt),
+                vorlauf != null ? vorlauf : aktuell(wp::getVorlaufIstTemp, jetzt),
+                ruecklauf != null ? ruecklauf : aktuell(wp::getRuecklaufIstTemp, jetzt),
+                aktuell(wp::getRuecklaufWpm, jetzt), aktuell(wp::getVorlaufSoll, jetzt), durchfluss,
+                aktuell(wp::getVerdichterDrehzahl, jetzt), schein == null ? null : Waermepumpe.wirkleistung(schein),
+                aktuell(wp::getWaermeleistung, jetzt), aktuell(wp::getHeizungsdruck, jetzt));
+    }
+
     private static String zahl(double wert, int stellen, String einheit) {
         return zahl(wert, stellen) + (einheit.isEmpty() ? "" : " " + einheit);
     }
@@ -168,7 +209,7 @@ public class StatusService {
                     + "Heizwasser.", null, heute);
         }
         if (laeuft == null) {
-            return new Uebersicht.Jetzt("Keine Daten", "neutral", "vom CAN-Bus kommt keine aktuelle Antwort", null, null,
+            return new Uebersicht.Jetzt(Uebersicht.KEINE_DATEN, "neutral", "vom CAN-Bus kommt keine aktuelle Antwort", null, null,
                     heute);
         }
         if (laeuft) {
@@ -344,9 +385,8 @@ public class StatusService {
         return h.value().length == 0 ? 1 : m + rand;
     }
 
-    private Uebersicht.Zeitleiste zeitleiste(Verlauf24h.Daten d) {
-        long ende = d.geholt().toEpochMilli();
-        long start = ende - Verlauf24h.SPANNE.toMillis();
+    private Uebersicht.Zeitleiste zeitleiste(Verlauf24h.Daten d, long start, long ende, java.time.LocalDate tag,
+                                             java.time.LocalDate heute) {
         InfluxController.History schein = d.reihe("LeistungInverter");
         double[] w = strom(schein);
         double kWh = 0;
@@ -366,9 +406,16 @@ public class StatusService {
         linien.add(linie(d, "Rücklauf", "ruecklauf", "RuecklaufFein", "RuecklaufIstTemp"));
         linien.add(linie(d, "Außen", "aussen", "AussentempWPM", "Aussentemp"));
         List<long[]> laeufe = Uebersicht.laeufe(schein.time(), w, 50, Verlauf24h.FENSTER.toMillis());
+        InfluxController.History waerme = d.reihe("WaermeleistungBerechnet");
+        List<Uebersicht.Lauf> baender = new ArrayList<>();
+        for (long[] l : laeufe) {
+            baender.add(new Uebersicht.Lauf(l[0], l[1], Uebersicht.laufText(l, schein.time(), w, waerme.time(),
+                    waerme.value(), abtauungen, linien.get(0), Verlauf24h.FENSTER.toMillis(), ZoneId.systemDefault())));
+        }
         return new Uebersicht.Zeitleiste(start, ende, schein.time(), w, abtauungen, linien,
-                schein.value().length == 0 ? null
-                        : Uebersicht.zusammenfassung(laeufe, kWh, abtauungen.size(), ZoneId.systemDefault()));
+                schein.value().length == 0 ? (tag == null ? null : "Für diesen Tag sind keine Werte gespeichert.")
+                        : Uebersicht.zusammenfassung(laeufe, kWh, abtauungen.size(), ZoneId.systemDefault(),
+                        tag == null ? "in den letzten 24 Stunden" : "an diesem Tag"), baender, tag, heute);
     }
 
     private static Uebersicht.Linie linie(Verlauf24h.Daten d, String name, String klasse, String reihe,

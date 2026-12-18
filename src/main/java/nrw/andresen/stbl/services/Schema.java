@@ -1,0 +1,187 @@
+package nrw.andresen.stbl.services;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Drawing of the plant on the page Anlage: outdoor unit, hydraulic module, buffer and heating circuits with the
+ * current values at the pipes. The fan turns and the water moves while the heat pump runs. Pure function from the
+ * values to SVG; the animation is CSS only, so the update in place does not restart it.
+ */
+public final class Schema {
+
+    /**
+     * Current values, null if missing or outdated
+     *
+     * @param art      heizt, abtauen, steht or unbekannt
+     * @param pumpe    water flows through the heat pump
+     * @param heizstab the electric booster heater is on
+     */
+    public record Bild(String art, boolean pumpe, boolean heizstab, Double aussen, Double vorlauf, Double ruecklauf,
+                       Double puffer, Double pufferSoll, Double durchfluss, Double hz, Double leistungW,
+                       Double waermeKw, Double druck) {
+    }
+
+    private Schema() {
+    }
+
+    public static String html(Bild b) {
+        String zustand = switch (b.art()) {
+            case "heizt" -> "Heizt";
+            case "abtauen" -> "Taut ab";
+            case "steht" -> "Stillstand";
+            default -> "Keine Daten";
+        };
+        StringBuilder s = new StringBuilder("<section class=\"card schema\" aria-label=\"Anlagenschema\">"
+                + "<div class=\"sch-kopf\"><h2>Anlagenschema</h2><span class=\"sch-zustand ").append(b.art())
+                .append("\">").append(zustand).append("</span></div><div class=\"sch-rahmen\">"
+                        + "<svg class=\"sch ").append(b.art()).append(b.pumpe() ? " pumpe" : "")
+                .append(b.heizstab() ? " heizstab" : "").append("\" viewBox=\"0 0 760 310\" role=\"img\" aria-label=\"")
+                .append(Rahmen.text(beschreibung(b, zustand))).append("\">");
+        // Pipes below the devices: flow at the top from left to right, return at the bottom back
+        s.append("<path class=\"sch-rohr vl\" d=\"M210 130H300M450 130H540\"/>"
+                + "<path class=\"sch-rohr rl\" d=\"M540 200H450M300 200H210\"/>"
+                + "<path class=\"sch-fluss vl\" d=\"M210 130H300M450 130H540\"/>"
+                + "<path class=\"sch-fluss rl\" d=\"M540 200H450M300 200H210\"/>"
+                // No values from the heating circuits: drawn without color and without movement
+                + "<path class=\"sch-rohr ohne\" d=\"M630 130H680M680 200H630\"/>"
+                + "<path class=\"sch-rohr ohne\" d=\"M680 130h60v14h-50v14h50v14h-50v14h50v14h-60\"/>");
+        // Outdoor unit with the fan
+        s.append("<rect class=\"sch-geraet aussen\" x=\"20\" y=\"80\" width=\"190\" height=\"170\" rx=\"14\"/>"
+                + "<circle class=\"sch-ring\" cx=\"115\" cy=\"165\" r=\"60\"/><g class=\"sch-rotor\">"
+                + "<path d=\"M115 165c-6-22 2-44 18-52 8 18 2 40-18 52z\"/>"
+                + "<path d=\"M115 165c-6-22 2-44 18-52 8 18 2 40-18 52z\" transform=\"rotate(120 115 165)\"/>"
+                + "<path d=\"M115 165c-6-22 2-44 18-52 8 18 2 40-18 52z\" transform=\"rotate(240 115 165)\"/></g>"
+                + "<circle class=\"sch-nabe\" cx=\"115\" cy=\"165\" r=\"7\"/>");
+        // Hydraulic module: booster heater in the flow, pump in the return
+        s.append("<rect class=\"sch-geraet\" x=\"300\" y=\"80\" width=\"150\" height=\"170\" rx=\"14\"/>"
+                + "<path class=\"sch-rohr vl innen\" d=\"M300 130H450\"/><path class=\"sch-rohr rl innen\" d=\"M450 200H300\"/>"
+                + "<path class=\"sch-fluss vl\" d=\"M300 130H450\"/><path class=\"sch-fluss rl\" d=\"M450 200H300\"/>"
+                + "<rect class=\"sch-stab\" x=\"345\" y=\"119\" width=\"60\" height=\"22\" rx=\"6\"/>"
+                + "<path class=\"sch-wendel\" d=\"M352 130l6-6 8 12 8-12 8 12 8-12 6 6\"/>"
+                + "<circle class=\"sch-pumpe\" cx=\"375\" cy=\"200\" r=\"15\"/>"
+                + "<path class=\"sch-pfeil\" d=\"M382 191v18l-15-9z\"/>");
+        // Buffer
+        s.append("<rect class=\"sch-geraet puffer\" x=\"540\" y=\"70\" width=\"90\" height=\"190\" rx=\"28\"/>");
+        titel(s, 115, "Außengerät", "Außen", b.aussen(), 1, "°C");
+        titel(s, 375, "Hydraulikmodul", "Durchfluss", b.durchfluss(), 1, "l/min");
+        titel(s, 585, "Puffer", "Soll", b.pufferSoll(), 1, "°C");
+        s.append("<text class=\"sch-name\" x=\"710\" y=\"40\">Heizkreise</text>");
+        wert(s, 255, 118, "Vorlauf", b.vorlauf(), 1, "°C", "vl");
+        wert(s, 255, 224, "Rücklauf", b.ruecklauf(), 1, "°C", "rl");
+        s.append("<text class=\"sch-klein\" x=\"585\" y=\"152\">Fühler</text>");
+        zahl(s, 585, 174, b.puffer(), 1, "°C", "");
+        unten(s, 115, 274, "Verdichter", b.hz(), 0, "Hz");
+        unten(s, 115, 296, "Leistung ≈", b.leistungW(), 0, "W");
+        unten(s, 375, 274, "Druck", b.druck(), 2, "bar");
+        unten(s, 375, 296, "Wärme ≈", b.waermeKw(), 1, "kW");
+        return s.append("</svg></div><p class=\"note\">Vorlauf oben, Rücklauf unten. Die Leitungen zu den Heizkreisen "
+                + "sind grau, weil die Wärmepumpe von dort keine Werte meldet.</p></section>").toString();
+    }
+
+    private static void titel(StringBuilder s, int x, String name, String label, Double wert, int stellen,
+                              String einheit) {
+        s.append("<text class=\"sch-name\" x=\"").append(x).append("\" y=\"40\">").append(name).append("</text>");
+        unten(s, x, 62, label, wert, stellen, einheit);
+    }
+
+    private static void unten(StringBuilder s, int x, int y, String label, Double wert, int stellen, String einheit) {
+        s.append("<text class=\"sch-zeile\" x=\"").append(x).append("\" y=\"").append(y).append("\">").append(label)
+                .append(" <tspan class=\"sch-wert\">").append(text(wert, stellen, einheit)).append("</tspan></text>");
+    }
+
+    private static void wert(StringBuilder s, int x, int y, String label, Double wert, int stellen, String einheit,
+                             String klasse) {
+        s.append("<text class=\"sch-klein\" x=\"").append(x).append("\" y=\"").append(y - (y < 150 ? 18 : -18))
+                .append("\">").append(label).append("</text>");
+        zahl(s, x, y, wert, stellen, einheit, klasse);
+    }
+
+    private static void zahl(StringBuilder s, int x, int y, Double wert, int stellen, String einheit, String klasse) {
+        s.append("<text class=\"sch-zahl ").append(klasse).append("\" x=\"").append(x).append("\" y=\"").append(y)
+                .append("\"><tspan class=\"sch-wert\">").append(text(wert, stellen, einheit)).append("</tspan></text>");
+    }
+
+    static String text(Double wert, int stellen, String einheit) {
+        return wert == null ? "–" : String.format(Locale.GERMANY, "%." + stellen + "f", wert) + " " + einheit;
+    }
+
+    /**
+     * The drawing in words for screen readers
+     */
+    static String beschreibung(Bild b, String zustand) {
+        List<String> teile = new ArrayList<>(List.of(zustand));
+        if (b.aussen() != null) {
+            teile.add("außen " + text(b.aussen(), 1, "°C"));
+        }
+        if (b.vorlauf() != null) {
+            teile.add("Vorlauf " + text(b.vorlauf(), 1, "°C"));
+        }
+        if (b.ruecklauf() != null) {
+            teile.add("Rücklauf " + text(b.ruecklauf(), 1, "°C"));
+        }
+        if (b.durchfluss() != null) {
+            teile.add("Durchfluss " + text(b.durchfluss(), 1, "l/min"));
+        }
+        if (b.heizstab()) {
+            teile.add("Heizstab an");
+        }
+        return String.join(", ", teile);
+    }
+
+    static final String CSS = """
+            .schema { margin-bottom: 16px; padding: 16px 20px 10px; }
+            .sch-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 4px; }
+            .sch-kopf h2 { margin: 0; }
+            .sch-zustand { padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
+              background: var(--off-bg); color: var(--muted); }
+            .sch-zustand.heizt { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+            .sch-zustand.abtauen { background: color-mix(in srgb, var(--ruecklauf) 18%, transparent);
+              color: var(--ruecklauf); }
+            .sch-rahmen { overflow-x: auto; }
+            .sch { display: block; width: 100%; min-width: 600px; max-width: 900px; margin: 0 auto; height: auto;
+              font-variant-numeric: tabular-nums; }
+            .sch text { text-anchor: middle; fill: var(--text); font-size: 14px; }
+            .sch .sch-name { font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+              fill: var(--muted); }
+            .sch .sch-zeile { fill: var(--muted); }
+            .sch .sch-zeile .sch-wert { fill: var(--text); font-weight: 650; }
+            .sch .sch-klein { font-size: 12px; fill: var(--muted); }
+            .sch .sch-zahl { font-size: 17px; font-weight: 700; }
+            .sch .sch-zahl.vl { fill: var(--vorlauf); }
+            .sch .sch-zahl.rl { fill: var(--ruecklauf); }
+            .sch-geraet { fill: var(--bg); stroke: var(--line); stroke-width: 2; transition: fill 0.6s, stroke 0.6s; }
+            .sch.heizt .sch-geraet.aussen { stroke: var(--accent); }
+            .sch.abtauen .sch-geraet.aussen { stroke: var(--ruecklauf);
+              fill: color-mix(in srgb, var(--ruecklauf) 20%, var(--bg)); }
+            .sch-ring { fill: none; stroke: var(--line); stroke-width: 2; }
+            .sch-rotor { fill: var(--muted); transform-origin: 115px 165px; transform-box: view-box;
+              transition: fill 0.6s; }
+            .sch.heizt .sch-rotor { fill: var(--accent); }
+            .sch.abtauen .sch-rotor { fill: var(--ruecklauf); }
+            .sch-nabe { fill: var(--card); stroke: var(--muted); stroke-width: 2; }
+            .sch-rohr { fill: none; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; stroke: var(--line); }
+            .sch.pumpe .sch-rohr.vl { stroke: color-mix(in srgb, var(--vorlauf) 45%, var(--bg)); }
+            .sch.pumpe .sch-rohr.rl { stroke: color-mix(in srgb, var(--ruecklauf) 45%, var(--bg)); }
+            .sch-rohr.ohne { stroke-width: 6; }
+            .sch-fluss { fill: none; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2 16; opacity: 0; }
+            .sch.pumpe .sch-fluss { opacity: 1; }
+            .sch-fluss.vl { stroke: var(--vorlauf); }
+            .sch-fluss.rl { stroke: var(--ruecklauf); }
+            .sch-stab { fill: var(--card); stroke: var(--line); stroke-width: 2; }
+            .sch-wendel { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; }
+            .sch.heizstab .sch-stab { stroke: var(--warn); fill: var(--warn-bg); }
+            .sch.heizstab .sch-wendel { stroke: var(--warn); }
+            .sch-pumpe { fill: var(--card); stroke: var(--muted); stroke-width: 2; }
+            .sch-pfeil { fill: var(--muted); }
+            .sch.pumpe .sch-pumpe { stroke: var(--ruecklauf); }
+            .sch.pumpe .sch-pfeil { fill: var(--ruecklauf); }
+            @keyframes sch-dreh { to { transform: rotate(360deg); } }
+            @keyframes sch-fliess { to { stroke-dashoffset: -18; } }
+            @media (prefers-reduced-motion: no-preference) {
+              .sch.heizt .sch-rotor { animation: sch-dreh 2.4s linear infinite; }
+              .sch.pumpe .sch-fluss { animation: sch-fliess 0.9s linear infinite; }
+            }
+            """;
+}
