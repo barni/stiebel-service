@@ -25,6 +25,13 @@ public class InfluxControllerTest {
                         + " |> aggregateWindow(every: 120s, fn: mean, createEmpty: false)"
                         + " |> keep(columns: [\"_time\", \"_value\"])",
                 InfluxController.flux("home", "VorlaufIstTemp", DAY, WINDOW));
+        // One day of the past from midnight to midnight
+        assertEquals("from(bucket: \"home\") |> range(start: 2026-12-16T23:00:00Z, stop: 2026-12-17T23:00:00Z)"
+                        + " |> filter(fn: (r) => r._measurement == \"WP_VorlaufIstTemp\" and r._field == \"value\")"
+                        + " |> aggregateWindow(every: 120s, fn: mean, createEmpty: false)"
+                        + " |> keep(columns: [\"_time\", \"_value\"])",
+                InfluxController.flux("home", "VorlaufIstTemp", java.time.Instant.parse("2026-12-16T23:00:00Z"),
+                        java.time.Instant.parse("2026-12-17T23:00:00Z"), WINDOW));
     }
 
     @Test

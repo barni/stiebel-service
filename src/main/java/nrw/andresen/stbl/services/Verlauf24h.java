@@ -30,7 +30,9 @@ public class Verlauf24h {
     private static final Duration GUELTIG = Duration.ofMinutes(1);
     static final List<String> REIHEN = List.of("LeistungInverter", "Abtauung", "VorlaufFein", "RuecklaufFein",
             "VorlaufIstTemp", "RuecklaufIstTemp", "AussentempWPM", "Aussentemp", "Heizungsdruck",
-            "VerdichterDrehzahlHz");
+            "VerdichterDrehzahlHz", "WaermeleistungBerechnet");
+    // Days of the past kept, they do not change any more
+    private static final int TAGE_BEHALTEN = 4;
 
     /**
      * @param reihen the courses by name without WP_, a value missing if it could not be read
@@ -47,6 +49,39 @@ public class Verlauf24h {
     @Autowired
     private InfluxController influx;
     private volatile Daten daten;
+    private final Map<java.time.LocalDate, Daten> tage = new java.util.LinkedHashMap<>(8, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<java.time.LocalDate, Daten> aeltester) {
+            return size() > TAGE_BEHALTEN;
+        }
+    };
+
+    /**
+     * Stored values of one day of the past from midnight to midnight; geholt is the end of the day
+     */
+    public synchronized Daten get(java.time.LocalDate tag, java.time.ZoneId zone) {
+        Daten d = tage.get(tag);
+        if (d != null) {
+            return d;
+        }
+        Instant von = tag.atStartOfDay(zone).toInstant();
+        Instant bis = tag.plusDays(1).atStartOfDay(zone).toInstant();
+        Map<String, InfluxController.History> reihen = new HashMap<>();
+        boolean vollstaendig = true;
+        for (String name : REIHEN) {
+            try {
+                reihen.put(name, influx.history(name, von, bis, FEIN.contains(name) ? FENSTER_FEIN : FENSTER));
+            } catch (Exception e) {
+                vollstaendig = false;
+                logger.debug("Course of " + name + " could not be read: " + e.getMessage());
+            }
+        }
+        d = new Daten(bis, reihen);
+        if (vollstaendig) {
+            tage.put(tag, d);
+        }
+        return d;
+    }
 
     public synchronized Daten get() {
         Daten d = daten;

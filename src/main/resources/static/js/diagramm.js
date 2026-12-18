@@ -94,6 +94,12 @@
     if (box && verlauf(box, e)) return;
     verberge();
   };
+  // The date field above the timeline shows the chosen day, emptied it leads back to the last 24 hours
+  document.addEventListener('change', e => {
+    if (!e.target.matches || !e.target.matches('[data-tagwahl]')) return;
+    const tag = e.target.value;
+    location.href = location.pathname + (/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(tag) ? '?tag=' + tag : '');
+  });
   document.addEventListener('pointermove', bewegt);
   document.addEventListener('pointerdown', bewegt);
   document.addEventListener('scroll', verberge, {passive: true});

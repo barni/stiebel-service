@@ -153,6 +153,10 @@ public final class Rahmen {
             .dlinie { position: fixed; z-index: 29; width: 1px; pointer-events: none;
               background: color-mix(in srgb, var(--text) 45%, transparent); }
             [data-wert] { cursor: default; }
+            @keyframes wert-neu { from { color: var(--accent); fill: var(--accent); } }
+            @media (prefers-reduced-motion: no-preference) {
+              .wert-neu { animation: wert-neu 1.4s ease-out; }
+            }
             .wert-art { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 13px;
               background: var(--off-bg); color: var(--muted); }
             .wert-art.ok { background: var(--on-bg); color: var(--on); }

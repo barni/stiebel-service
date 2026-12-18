@@ -1,6 +1,7 @@
 package nrw.andresen.stbl.services;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -15,7 +16,9 @@ import java.util.Locale;
  */
 public final class Uebersicht {
 
+    public static final String KEINE_DATEN = "Keine Daten";
     private static final DateTimeFormatter UHR = DateTimeFormatter.ofPattern("HH:mm", Locale.GERMANY);
+    private static final DateTimeFormatter TAG = DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy", Locale.GERMANY);
 
     /**
      * Bar under the state, e.g. the margin until the next defrost
@@ -65,7 +68,24 @@ public final class Uebersicht {
      * @param abtauungen times of the defrosts
      */
     public record Zeitleiste(long start, long ende, long[] stromZeit, double[] stromW, List<Long> abtauungen,
-                             List<Linie> linien, String zusammenfassung) {
+                             List<Linie> linien, String zusammenfassung, List<Lauf> laeufe, LocalDate tag,
+                             LocalDate heute) {
+
+        /**
+         * The last 24 hours without the runs and without the choice of a day
+         */
+        public Zeitleiste(long start, long ende, long[] stromZeit, double[] stromW, List<Long> abtauungen,
+                          List<Linie> linien, String zusammenfassung) {
+            this(start, ende, stromZeit, stromW, abtauungen, linien, zusammenfassung, List.of(), null, null);
+        }
+    }
+
+    /**
+     * One run of the compressor in the timeline
+     *
+     * @param text shown at the pointer or on a tap, e.g. "Lauf 06:10–07:40 (1:30 h) · Strom ≈ 1,2 kWh"
+     */
+    public record Lauf(long start, long ende, String text) {
     }
 
     private Uebersicht() {
@@ -104,8 +124,8 @@ public final class Uebersicht {
     public static String jetzt(Jetzt j) {
         StringBuilder html = new StringBuilder("<section class=\"jetzt ").append(j.art())
                 .append("\" aria-label=\"Zustand der Wärmepumpe\"><div class=\"jetzt-links\">")
-                .append("<span class=\"jetzt-label\">Jetzt</span><div class=\"jetzt-kopf\"><span class=\"jetzt-zustand\">")
-                .append(t(j.zustand())).append("</span><span class=\"jetzt-zeile\">").append(t(j.zeile()))
+                .append("<span class=\"jetzt-label\">Jetzt</span><div class=\"jetzt-kopf\">").append(symbol(j))
+                .append("<span class=\"jetzt-zustand\">").append(t(j.zustand())).append("</span><span class=\"jetzt-zeile\">").append(t(j.zeile()))
                 .append("</span></div>");
         if (j.text() != null) {
             html.append("<p class=\"jetzt-text\">").append(t(j.text())).append("</p>");
@@ -131,6 +151,22 @@ public final class Uebersicht {
                     .append("</span><span class=\"zahl-vergleich\">").append(t(z.vergleich())).append("</span></div>");
         }
         return html.append("</div></section>").toString();
+    }
+
+    /**
+     * Sign in front of the state: a fan that turns while heating, a drop while defrosting, two bars at standstill
+     */
+    static String symbol(Jetzt j) {
+        String bild = switch (j.art()) {
+            case "aktiv" -> "<g class=\"sym-dreh\"><path d=\"M12 12c-1.2-4.4.4-8.8 3.6-10.4 1.6 3.6.4 8-3.6 10.4z\"/>"
+                    + "<path d=\"M12 12c-1.2-4.4.4-8.8 3.6-10.4 1.6 3.6.4 8-3.6 10.4z\" transform=\"rotate(120 12 12)\"/>"
+                    + "<path d=\"M12 12c-1.2-4.4.4-8.8 3.6-10.4 1.6 3.6.4 8-3.6 10.4z\" transform=\"rotate(240 12 12)\"/></g>";
+            case "abtauen" -> "<path class=\"sym-tropfen\" d=\"M12 2.5c3.6 4.6 6 7.8 6 11a6 6 0 0 1-12 0c0-3.2 2.4-6.4 6-11z\"/>";
+            default -> KEINE_DATEN.equals(j.zustand())
+                    ? "<path d=\"M5 11h14v2.4H5z\"/>"
+                    : "<path d=\"M7 5h3.4v14H7zM13.6 5H17v14h-3.4z\"/>";
+        };
+        return "<span class=\"jetzt-symbol\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\">" + bild + "</svg></span>";
     }
 
     public static String kacheln(List<Kachel> kacheln) {
@@ -185,8 +221,10 @@ public final class Uebersicht {
 
     public static String zeitleiste(Zeitleiste z, ZoneId zone) {
         double spanne = z.ende() - z.start();
-        StringBuilder html = new StringBuilder("<section class=\"card zeitleiste\" aria-label=\"Letzte 24 Stunden\">"
-                + "<div class=\"zl-kopf\"><h2>Letzte 24 Stunden</h2><div class=\"zl-legende\">"
+        String titel = z.tag() == null ? "Letzte 24 Stunden" : TAG.format(z.tag());
+        StringBuilder html = new StringBuilder("<section class=\"card zeitleiste\" aria-label=\"").append(titel)
+                .append("\"><div class=\"zl-kopf\"><div class=\"zl-titel\"><h2>").append(titel).append("</h2>")
+                .append(tagwahl(z.tag(), z.heute())).append("</div><div class=\"zl-legende\">"
                 + "<span><i class=\"lg strom\"></i>Leistung ≈ (Verdichter)</span>"
                 + "<span><i class=\"lg abtau\"></i>Abtauung</span>");
         for (Linie l : z.linien()) {
@@ -221,6 +259,19 @@ public final class Uebersicht {
                     .append("%\"></span>");
         }
         html.append("</div>");
+        if (!z.laeufe().isEmpty()) {
+            // One bar per run: the pointer or a tap shows duration, electricity, heat and COP of this run
+            html.append("<span class=\"zl-achse-name\">Läufe</span><div class=\"zl-laeufe\">");
+            for (Lauf l : z.laeufe()) {
+                double links = Math.max(0, (l.start() - z.start()) * 100 / spanne);
+                double rechts = Math.min(100, (l.ende() - z.start()) * 100 / spanne);
+                html.append("<span class=\"zl-lauf\" tabindex=\"0\" data-wert=\"").append(t(l.text()))
+                        .append("\" style=\"left:").append(String.format(Locale.ROOT, "%.2f", links))
+                        .append("%;width:").append(String.format(Locale.ROOT, "%.2f", Math.max(0, rechts - links)))
+                        .append("%\"></span>");
+            }
+            html.append("</div>");
+        }
         // Water and outdoor temperature each with their own scale: on one axis from 0 to 40 degC the outdoor
         // temperature, a few K over the day, was a straight line
         List<Linie> wasser = z.linien().stream().filter(l -> !l.klasse().equals("aussen")).toList();
@@ -238,7 +289,8 @@ public final class Uebersicht {
                     (s.toInstant().toEpochMilli() - z.start()) * 100 / spanne)).append("%\">")
                     .append(s.getHour()).append(" Uhr</span>");
         }
-        html.append("<span style=\"left:100%\">jetzt</span></div></div>");
+        html.append("<span style=\"left:100%\">").append(z.tag() == null ? "jetzt" : "24 Uhr")
+                .append("</span></div></div>");
         if (z.zusammenfassung() != null) {
             html.append("<p class=\"zl-satz\">").append(t(z.zusammenfassung())).append("</p>");
         }
@@ -377,8 +429,15 @@ public final class Uebersicht {
      * (4:10 h) · 1 Abtauung"
      */
     static String zusammenfassung(List<long[]> laeufe, double kWh, int abtauungen, ZoneId zone) {
+        return zusammenfassung(laeufe, kWh, abtauungen, zone, "in den letzten 24 Stunden");
+    }
+
+    /**
+     * @param zeitraum for the sentence without a run, e.g. "an diesem Tag"
+     */
+    static String zusammenfassung(List<long[]> laeufe, double kWh, int abtauungen, ZoneId zone, String zeitraum) {
         if (laeufe.isEmpty()) {
-            return "Kein Lauf in den letzten 24 Stunden" + (abtauungen > 0 ? " · " + abtauungen(abtauungen) : "");
+            return "Kein Lauf " + zeitraum + (abtauungen > 0 ? " · " + abtauungen(abtauungen) : "");
         }
         long summe = 0;
         long[] laengster = laeufe.get(0);
@@ -395,6 +454,83 @@ public final class Uebersicht {
                 + UHR.format(Instant.ofEpochMilli(laengster[0]).atZone(zone)) + "–"
                 + UHR.format(Instant.ofEpochMilli(laengster[1]).atZone(zone)) + " (" + min / 60 + ":"
                 + String.format("%02d", min % 60) + " h) · " + abtauungen(abtauungen) + " · aus 10-Minuten-Mitteln";
+    }
+
+    /**
+     * Links to the day before and after, a field for any day and the way back to the last 24 hours. Empty without
+     * the date of today.
+     *
+     * @param tag the shown day, null for the last 24 hours
+     */
+    static String tagwahl(LocalDate tag, LocalDate heute) {
+        if (heute == null) {
+            return "";
+        }
+        LocalDate davor = (tag == null ? heute : tag).minusDays(1);
+        StringBuilder html = new StringBuilder("<nav class=\"zl-tage\" aria-label=\"Tag wählen\">"
+                + "<a href=\"status?tag=").append(davor).append("\" title=\"Tag davor\" aria-label=\"Tag davor\">‹</a>"
+                + "<input type=\"date\" data-tagwahl aria-label=\"Tag\" max=\"").append(heute.minusDays(1))
+                .append("\" value=\"").append(tag == null ? "" : tag).append("\">");
+        if (tag != null) {
+            // After yesterday come the last 24 hours, they include today
+            boolean letzter = !tag.plusDays(1).isBefore(heute);
+            html.append("<a href=\"status").append(letzter ? "" : "?tag=" + tag.plusDays(1))
+                    .append("\" title=\"Tag danach\" aria-label=\"Tag danach\">›</a>"
+                            + "<a class=\"zl-jetzt\" href=\"status\">Letzte 24 h</a>");
+        }
+        return html.append("</nav>").toString();
+    }
+
+    /**
+     * Text of one run: time, duration, electricity, heat, COP, highest flow temperature and defrosts
+     *
+     * @param lauf      start and end
+     * @param waermeZeit end of each window of the heat output, values in kW; windows without a value are missing
+     * @param fenster   length of a window of electricity and heat
+     */
+    static String laufText(long[] lauf, long[] stromZeit, double[] stromW, long[] waermeZeit, double[] waermeKw,
+                           List<Long> abtauungen, Linie vorlauf, long fenster, ZoneId zone) {
+        double stunden = fenster / 3_600_000.0;
+        double strom = 0;
+        for (int i = 0; i < stromZeit.length; i++) {
+            if (stromZeit[i] > lauf[0] && stromZeit[i] <= lauf[1] && !Double.isNaN(stromW[i])) {
+                strom += stromW[i] / 1000 * stunden;
+            }
+        }
+        double waerme = 0;
+        int mitWaerme = 0;
+        for (int i = 0; i < waermeZeit.length; i++) {
+            if (waermeZeit[i] > lauf[0] && waermeZeit[i] <= lauf[1] && !Double.isNaN(waermeKw[i])) {
+                waerme += waermeKw[i] * stunden;
+                mitWaerme++;
+            }
+        }
+        long min = (lauf[1] - lauf[0]) / 60000;
+        StringBuilder text = new StringBuilder("Lauf ").append(UHR.format(Instant.ofEpochMilli(lauf[0]).atZone(zone)))
+                .append("–").append(UHR.format(Instant.ofEpochMilli(lauf[1]).atZone(zone))).append(" (")
+                .append(min / 60).append(":").append(String.format("%02d", min % 60)).append(" h) · Strom ≈ ")
+                .append(String.format(Locale.GERMANY, "%.1f", strom)).append(" kWh");
+        if (mitWaerme > 0) {
+            text.append(" · Wärme ≈ ").append(String.format(Locale.GERMANY, "%.1f", waerme)).append(" kWh");
+            if (strom > 0.05) {
+                text.append(" · Arbeitszahl ≈ ").append(String.format(Locale.GERMANY, "%.1f", waerme / strom));
+            }
+        }
+        double hoechster = Double.NaN;
+        if (vorlauf != null) {
+            for (int i = 0; i < vorlauf.zeit().length; i++) {
+                double w = vorlauf.wert()[i];
+                if (vorlauf.zeit()[i] > lauf[0] && vorlauf.zeit()[i] <= lauf[1] && !Double.isNaN(w)
+                        && !(w <= hoechster)) {
+                    hoechster = w;
+                }
+            }
+        }
+        if (!Double.isNaN(hoechster)) {
+            text.append(" · Vorlauf bis ").append(String.format(Locale.GERMANY, "%.1f", hoechster)).append(" °C");
+        }
+        long n = abtauungen.stream().filter(a -> a >= lauf[0] && a <= lauf[1]).count();
+        return text.append(" · ").append(abtauungen((int) n)).toString();
     }
 
     private static String abtauungen(int n) {
@@ -415,7 +551,30 @@ public final class Uebersicht {
             .jetzt-links { flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
             .jetzt-label { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
               color: var(--accent); }
-            .jetzt-kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+            .jetzt-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+            .jetzt { transition: border-color 0.6s, background-color 0.6s; }
+            .jetzt.aktiv { border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+              background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 9%, var(--card)), var(--card) 55%); }
+            .jetzt.abtauen { border-color: color-mix(in srgb, var(--abtau) 55%, var(--line));
+              background: linear-gradient(120deg, color-mix(in srgb, var(--abtau) 10%, var(--card)), var(--card) 55%); }
+            .jetzt-symbol { flex: none; width: 46px; height: 46px; border-radius: 13px; display: flex; align-items: center;
+              justify-content: center; background: var(--off-bg); color: var(--muted); }
+            .jetzt-symbol svg { width: 28px; height: 28px; fill: currentColor; }
+            .jetzt.aktiv .jetzt-symbol { background: color-mix(in srgb, var(--accent) 16%, transparent);
+              color: var(--accent); }
+            .jetzt.abtauen .jetzt-symbol { background: color-mix(in srgb, var(--abtau) 18%, transparent);
+              color: var(--abtau); }
+            .sym-dreh { transform-origin: 12px 12px; transform-box: view-box; }
+            .sym-tropfen { transform-origin: 12px 14px; transform-box: view-box; }
+            @keyframes sym-dreh { to { transform: rotate(360deg); } }
+            @keyframes sym-tropfen { 50% { transform: scale(0.82); opacity: 0.6; } }
+            @keyframes jetzt-wechsel { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+              to { box-shadow: 0 0 0 16px transparent; } }
+            @media (prefers-reduced-motion: no-preference) {
+              .sym-dreh { animation: sym-dreh 2.4s linear infinite; }
+              .sym-tropfen { animation: sym-tropfen 1.6s ease-in-out infinite; }
+              .jetzt.gewechselt { animation: jetzt-wechsel 1.2s ease-out; }
+            }
             .jetzt-zustand { font-size: 38px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
             .jetzt.aktiv .jetzt-zustand { color: var(--accent); }
             .jetzt.abtauen .jetzt-zustand { color: var(--abtau); }
@@ -459,6 +618,20 @@ public final class Uebersicht {
             .zl-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 20px;
               margin-bottom: 12px; }
             .zl-kopf h2 { margin: 0; }
+            .zl-titel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+            .zl-tage { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+            .zl-tage a { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px;
+              padding: 0 8px; border-radius: 8px; background: var(--bg); color: var(--text); font-weight: 600;
+              text-decoration: none; }
+            .zl-tage a:hover, .zl-tage a:focus-visible { background: color-mix(in srgb, var(--accent) 16%, transparent);
+              color: var(--accent); }
+            .zl-tage a.zl-jetzt { color: var(--accent); margin-left: 4px; }
+            .zl-tage input { height: 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+              color: var(--text); font: inherit; padding: 0 6px; color-scheme: light dark; }
+            .zl-laeufe { position: relative; height: 18px; border-radius: 8px; background: var(--bg); }
+            .zl-lauf { position: absolute; top: 3px; bottom: 3px; min-width: 4px; border-radius: 5px; background: var(--strom);
+              opacity: 0.55; cursor: pointer; }
+            .zl-lauf:hover, .zl-lauf:focus-visible { opacity: 1; outline: none; }
             .zl-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
             .zl-legende span { display: inline-flex; align-items: center; gap: 6px; }
             .lg { display: inline-block; width: 16px; height: 2px; background: var(--muted); }

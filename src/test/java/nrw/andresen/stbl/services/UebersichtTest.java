@@ -156,4 +156,46 @@ public class UebersichtTest {
         assertTrue(html.contains(">jetzt</span>"));
         assertTrue(html.contains(satz));
     }
+
+    @Test
+    public void testLaufUndTagwahl() {
+        long start = Instant.parse("2026-12-16T23:00:00Z").toEpochMilli();
+        long[] zeit = {start + 10 * MIN, start + 20 * MIN, start + 30 * MIN, start + 40 * MIN};
+        double[] watt = {0, 600, 900, 0};
+        long[] lauf = Uebersicht.laeufe(zeit, watt, 50, 10 * MIN).get(0);
+        Uebersicht.Linie vorlauf = new Uebersicht.Linie("Vorlauf", "vorlauf", zeit, new double[]{28, 33.4, 35.2, 31});
+        // 0.1 + 0.15 kWh of electricity, 0.5 + 0.6 kWh of heat, the defrost at minute 25 lies in the run
+        assertEquals("Lauf 00:10–00:30 (0:20 h) · Strom ≈ 0,3 kWh · Wärme ≈ 1,1 kWh · Arbeitszahl ≈ 4,4 · "
+                + "Vorlauf bis 35,2 °C · 1 Abtauung", Uebersicht.laufText(lauf, zeit, watt,
+                new long[]{start + 20 * MIN, start + 30 * MIN}, new double[]{3.0, 3.6}, List.of(start + 25 * MIN),
+                vorlauf, 10 * MIN, ZONE));
+        // Without stored heat output only the electricity
+        assertEquals("Lauf 00:10–00:30 (0:20 h) · Strom ≈ 0,3 kWh · keine Abtauung", Uebersicht.laufText(lauf, zeit,
+                watt, new long[0], new double[0], List.of(), null, 10 * MIN, ZONE));
+
+        java.time.LocalDate heute = java.time.LocalDate.of(2026, 12, 18);
+        java.time.LocalDate tag = java.time.LocalDate.of(2026, 12, 17);
+        assertEquals("", Uebersicht.tagwahl(null, null));
+        String letzte = Uebersicht.tagwahl(null, heute);
+        assertTrue(letzte.contains("href=\"status?tag=2026-12-17\"") && !letzte.contains("Letzte 24 h"));
+        // After yesterday the last 24 hours follow
+        String gestern = Uebersicht.tagwahl(tag, heute);
+        assertTrue(gestern.contains("href=\"status?tag=2026-12-16\"") && gestern.contains("value=\"2026-12-17\""));
+        assertTrue(gestern.contains("<a href=\"status\" title=\"Tag danach\""));
+        assertTrue(Uebersicht.tagwahl(tag.minusDays(1), heute).contains("href=\"status?tag=2026-12-17\" title=\"Tag danach\""));
+
+        String html = Uebersicht.zeitleiste(new Uebersicht.Zeitleiste(start, start + 24 * 60 * MIN, zeit, watt,
+                List.of(), List.of(vorlauf), Uebersicht.zusammenfassung(List.of(), 0, 0, ZONE, "an diesem Tag"),
+                List.of(new Uebersicht.Lauf(lauf[0], lauf[1], "Lauf 00:10–00:30")), tag, heute), ZONE);
+        assertTrue(html.contains("<h2>Donnerstag, 17. Dezember 2026</h2>"));
+        assertTrue(html.contains("<span class=\"zl-lauf\" tabindex=\"0\" data-wert=\"Lauf 00:10–00:30\" "
+                + "style=\"left:0.69%;width:1.39%\">"));
+        assertTrue(html.contains(">24 Uhr</span>") && html.contains("Kein Lauf an diesem Tag"));
+        // A turning fan while heating, a drop while defrosting, no movement without data
+        assertTrue(Uebersicht.symbol(new Uebersicht.Jetzt("Heizt", "aktiv", "", null, null, List.of())).contains("sym-dreh"));
+        assertTrue(Uebersicht.symbol(new Uebersicht.Jetzt("Taut ab", "abtauen", "", null, null, List.of()))
+                .contains("sym-tropfen"));
+        assertFalse(Uebersicht.symbol(new Uebersicht.Jetzt(Uebersicht.KEINE_DATEN, "neutral", "", null, null, List.of()))
+                .contains("sym-"));
+    }
 }

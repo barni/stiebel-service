@@ -1011,5 +1011,5 @@ public class StatusPage {
               .tbl.stapeln td:not(:first-child)::before { content: attr(data-label) " "; color: var(--muted);
                 font-weight: 400; }
             }
-            """ + Rahmen.CSS + Uebersicht.CSS;
+            """ + Rahmen.CSS + Uebersicht.CSS + Schema.CSS;
 }
