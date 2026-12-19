@@ -18,7 +18,8 @@ public class SchemaTest {
         assertTrue(html.contains("Verdichter <tspan class=\"sch-wert\">42 Hz</tspan>"));
         assertTrue(html.contains("Druck <tspan class=\"sch-wert\">1,74 bar</tspan>"));
         assertTrue(html.contains("aria-label=\"Heizt, außen 9,8 °C, Vorlauf 33,1 °C, Rücklauf 28,6 °C, "
-                + "Durchfluss 14,2 l/min\""));
+                + "Durchfluss 14,2 l/min, Pumpe der Heizkreise an\""));
+        assertTrue(html.contains("Pumpe <tspan class=\"sch-wert\">an</tspan>"));
     }
 
     @Test
@@ -28,11 +29,14 @@ public class SchemaTest {
         assertTrue(abtauen.contains("<svg class=\"sch abtauen pumpe heizstab\"") && abtauen.contains(">Taut ab</span>"));
         assertTrue(abtauen.contains("Wärme ≈ <tspan class=\"sch-wert\">–</tspan>") && abtauen.contains("Heizstab an"));
         // Dead CAN bus: no value, no movement
-        String ohne = Schema.html(new Schema.Bild("unbekannt", false, false, false, null, null, null, null, null, null, null,
+        String ohne = Schema.html(new Schema.Bild("unbekannt", false, false, null, null, null, null, null, null, null, null,
                 null, null, null));
         assertTrue(ohne.contains("<svg class=\"sch unbekannt\"") && ohne.contains(">Keine Daten</span>"));
         assertFalse(ohne.contains("°C</tspan>"));
+        assertTrue(ohne.contains("Pumpe <tspan class=\"sch-wert\">–</tspan>"));
         assertEquals("–", Schema.text(null, 1, "°C"));
+        // Summer: the manager has switched the pump of the heating circuits off
+        assertTrue(abtauen.contains("Pumpe <tspan class=\"sch-wert\">aus</tspan>"));
         // Standing still in the heating season: the heat pump rests, the circuits keep flowing
         String steht = Schema.html(new Schema.Bild("steht", false, false, true, 9.0, 28.0, 27.0, 27.5, 28.0, 0.0, 0.0,
                 0.0, 0.0, 1.7));

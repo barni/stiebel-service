@@ -119,6 +119,10 @@ public class Waermepumpe {
         }
     }
 
+    static final Rohwert PUMPENSTATUS = new Rohwert(MANAGER, (short) 0x01d2);
+    // The value is little endian, so 0x1000 arrives as 0x10 in the raw value
+    static final int HEIZKREISPUMPE_BIT = 0x10;
+
     // Found by the bus scan on 2026-11-16 and still open after a day (2026-11-17): 0x0668 is linear to the outside
     // temperature of the manager (0 at 20 degC), 0x06c2-0x06c5 follow the compressor, 0x06a0 follows the fine flow
     // and 0x06ac the fine return at the manager, 0x0a37 at 0x480 is about 19. 0x06a0 is answered by 0x180 and 0x500
@@ -128,11 +132,11 @@ public class Waermepumpe {
             new Rohwert(WAERMEPUMPE, (short) 0x06c3), new Rohwert(WAERMEPUMPE, (short) 0x06c4),
             new Rohwert(WAERMEPUMPE, (short) 0x06c5), new Rohwert(MANAGER, (short) 0x06a0),
             new Rohwert(MANAGER, (short) 0x06ac), new Rohwert(WP_MANAGER, (short) 0x0a37),
-            // Since 2026-12-19, to find a sign of the pump of the heating circuits behind the buffer: PUMPENSTATUS
-            // 0x01d2 was 0x1100 while the pump of the heat pump ran and 0x1000 at standstill (2026-11-17), so 0x1000
-            // may be a second pump that is always on; only 0x180 answers, 0x480 does not (2026-12-19).
-            // WP_PUMPENSTATUS 0xfdad was 0x0100 in the bus scan, HZK_PUMPE 0x0053 always 0.
-            new Rohwert(MANAGER, (short) 0x01d2),
+            // Since 2026-12-19: PUMPENSTATUS 0x01d2 is 0x1100 while the pump of the heat pump runs and 0x1000 at
+            // standstill. Bit 0x0100 is the buffer loading pump in the hydraulic module, bit 0x1000 the pump of the
+            // heating circuits behind the buffer (see isHeizkreispumpeOn); only 0x180 answers, 0x480 does not.
+            // WP_PUMPENSTATUS 0xfdad is 0x0100 while the loading pump runs, HZK_PUMPE 0x0053 always 0.
+            PUMPENSTATUS,
             new Rohwert(MANAGER, (short) 0xfdad), new Rohwert(MANAGER, (short) 0x0053));
     // The heat pump defrosts when the compensated dew point falls this far below the reference (2026-11-17)
     static final double ABTAU_SCHWELLE_K = 3.1;
@@ -373,6 +377,21 @@ public class Waermepumpe {
 
     public ValueContainer<Boolean> isWarmwasserladepumpe() throws Exception {
         return isBetriebsstatusSet(ElsterBetriebsstatus.warmwasserladepumpe);
+    }
+
+    /**
+     * Whether the manager has switched on the pump of the heating circuits behind the buffer (output Heizkreispumpe
+     * 1). The operating panel showed two pumps as on while PUMPENSTATUS was 0x1100 (2026-12-19), and the bit stays
+     * set at standstill as PUMPENZYKLEN is off: the pump runs through the heating season. Says what the manager
+     * switches, not whether the pump turns.
+     */
+    public ValueContainer<Boolean> isHeizkreispumpeOn() throws Exception {
+        ValueContainer<Double> roh = getRohwert(PUMPENSTATUS);
+        return new ValueContainer<>(heizkreispumpe(roh.getValue().intValue()), roh.getTimestamp());
+    }
+
+    static boolean heizkreispumpe(int roh) {
+        return (roh & HEIZKREISPUMPE_BIT) != 0;
     }
 
     public ValueContainer<Boolean> isDHC_1On() throws Exception {

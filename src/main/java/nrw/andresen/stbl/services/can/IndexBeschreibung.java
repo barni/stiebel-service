@@ -227,8 +227,10 @@ public final class IndexBeschreibung {
             entry((short) 0x01DC, "Wärmeertrag heute, Wh-Anteil (ha-stiebel-control). Hier immer 0." + KONSTANT),
             entry((short) 0x0053, "Heizkreispumpe (ha-stiebel-control). Hier immer 0." + KONSTANT),
             entry((short) 0x01D2, "Pumpenstatus als Bitfeld (ha-stiebel-control): 4352 (0x1100), solange die "
-                    + "Umwälzpumpe läuft, 4096 (0x1000) im Stillstand, Bit 0x0100 ist also die Pumpe. "
-                    + "Das zeigt auch der Volumenstrom, deshalb nicht abgefragt."),
+                    + "Umwälzpumpe im Hydraulikmodul läuft, 4096 (0x1000) im Stillstand. Bit 0x0100 ist die "
+                    + "Pufferladepumpe, Bit 0x1000 die Pumpe der Heizkreise hinter dem Puffer, die in der "
+                    + "Heizperiode durchgehend läuft. Jede Minute abgefragt und roh als WP_Roh_180_01D2 "
+                    + "gespeichert (dort 17 und 16); das Anlagenschema zeigt daraus die Pumpe der Heizkreise."),
             entry((short) 0x0059, "Status des Heizkreises (ha-stiebel-control). Hier immer 0." + KONSTANT),
             entry((short) 0xFDAE, "Status der Wärmepumpe als Bitfeld (ha-stiebel-control). Der Manager 0x480 antwortet "
                     + "0x8000 (nicht verfügbar). Beim Abgleich schreibt der Manager 0 an die Wärmepumpe."),
