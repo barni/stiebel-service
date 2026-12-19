@@ -196,7 +196,8 @@ before you rely on it.
 - **Pushover**: the same alerts also as push message over [pushover.net](https://pushover.net) when
   `pushover.user` and `pushover.token` are set (priority with `pushover.prioritaet`, -2 to 1). The button "Testnachricht senden" on the configuration page sends a test alert over both ways.
 
-Derived values: the calculated heat output uses flow rate and spread, the estimated efficiency divides it by the
+Derived values: the calculated heat output uses flow rate and spread (the fine flow and return read along on the bus,
+which match the heat counter of the heat pump; the coarse ones without `can.logall`, about 9 % lower), the estimated efficiency divides it by the
 real power estimated from the inverter's apparent power; both are skipped during the start phase and the defrost. The
 energy counters of the heat pump are combined from sum and day counters and never fall.
 

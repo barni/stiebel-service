@@ -164,6 +164,7 @@ public class WaermepumpeTest {
         assertEquals("1,0", Waermepumpe.zahl(1.0));
         assertTrue(Waermepumpe.formelWaermeleistung().startsWith("Volumenstrom [l/min] ÷ 60 × 4,19 kJ/(kg·K)"));
         assertTrue(Waermepumpe.formelWaermeleistung().contains("ersten 60 s"));
+        assertTrue(Waermepumpe.formelWaermeleistung().contains("aus dem feinen Vor- und Rücklauf, ohne sie aus den groben"));
         assertTrue(Waermepumpe.formelArbeitszahl().contains("(1,24 − 270 W ÷ Scheinleistung)"));
         assertTrue(Waermepumpe.formelArbeitszahl().contains("0,7 bis 1,0"));
         assertTrue(Waermepumpe.formelAbtauung().contains("innerhalb von 5 min"));

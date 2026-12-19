@@ -665,7 +665,10 @@ public class StatusService {
                         + "wenig, beim Abtauen viel mehr." + anlage.volumenstrom())
                 .row("Wärmeleistung ≈", "kW", 2, "WaermeleistungBerechnet", wp::getWaermeleistung)
                 .info("Wärme, die die Wärmepumpe gerade an das Heizwasser abgibt. Braucht das Haus weniger als "
-                        + "ihre kleinste Leistung, taktet sie." + anlage.waermeleistung())
+                        + "ihre kleinste Leistung, taktet sie. Seit dem 19.12.2026 mit der feinen Spreizung "
+                        + "gerechnet, die zum Wärmemengenzähler der Wärmepumpe passt; gespeicherte Werte davor "
+                        + "sind mit der groben Spreizung gerechnet und etwa 9 % niedriger."
+                        + anlage.waermeleistung())
                 .formula(Waermepumpe.formelWaermeleistung())
                 .ersatz("–")
                 .row("Arbeitszahl ≈", "", 1, "ArbeitszahlGeschaetzt", wp::getArbeitszahl)
