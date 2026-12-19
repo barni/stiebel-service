@@ -17,9 +17,9 @@ public final class Schema {
      * @param art      heizt, abtauen, steht or unbekannt
      * @param pumpe    water flows through the heat pump
      * @param heizstab the electric booster heater is on
-     * @param heizkreis the heating circuits are taken as flowing; there is no value from them
+     * @param heizkreis the manager has switched on the pump of the heating circuits, null if unknown
      */
-    public record Bild(String art, boolean pumpe, boolean heizstab, boolean heizkreis, Double aussen, Double vorlauf, Double ruecklauf,
+    public record Bild(String art, boolean pumpe, boolean heizstab, Boolean heizkreis, Double aussen, Double vorlauf, Double ruecklauf,
                        Double puffer, Double pufferSoll, Double durchfluss, Double hz, Double leistungW,
                        Double waermeKw, Double druck) {
     }
@@ -38,14 +38,14 @@ public final class Schema {
                 + "<div class=\"sch-kopf\"><h2>Anlagenschema</h2><span class=\"sch-zustand ").append(b.art())
                 .append("\">").append(zustand).append("</span></div><div class=\"sch-rahmen\">"
                         + "<svg class=\"sch ").append(b.art()).append(b.pumpe() ? " pumpe" : "")
-                .append(b.heizstab() ? " heizstab" : "").append(b.heizkreis() ? " kreis" : "").append("\" viewBox=\"0 0 760 310\" role=\"img\" aria-label=\"")
+                .append(b.heizstab() ? " heizstab" : "").append(Boolean.TRUE.equals(b.heizkreis()) ? " kreis" : "").append("\" viewBox=\"0 0 760 310\" role=\"img\" aria-label=\"")
                 .append(Rahmen.text(beschreibung(b, zustand))).append("\">");
         // Pipes below the devices: flow at the top from left to right, return at the bottom back
         s.append("<path class=\"sch-rohr vl\" d=\"M210 130H300M450 130H540\"/>"
                 + "<path class=\"sch-rohr rl\" d=\"M540 200H450M300 200H210\"/>"
                 + "<path class=\"sch-fluss vl\" d=\"M210 130H300M450 130H540\"/>"
                 + "<path class=\"sch-fluss rl\" d=\"M540 200H450M300 200H210\"/>"
-                // No values from the heating circuits: drawn without color and without movement
+                // No temperatures from the heating circuits: drawn without color, moving with their own pump
                 + "<path class=\"sch-rohr ohne\" d=\"M630 130H680M680 200H630\"/>"
                 + "<path class=\"sch-rohr ohne\" d=\"M680 130h60v14h-50v14h50v14h-50v14h50v14h-60\"/>"
                 // From the buffer through the circuits and back, in one piece so the points keep their distance
@@ -70,7 +70,12 @@ public final class Schema {
         titel(s, 115, "Außengerät", "Außen", b.aussen(), 1, "°C");
         titel(s, 375, "Hydraulikmodul", "Durchfluss", b.durchfluss(), 1, "l/min");
         titel(s, 585, "Puffer", "Soll", b.pufferSoll(), 1, "°C");
-        s.append("<text class=\"sch-name\" x=\"710\" y=\"40\">Heizkreise</text>");
+        // Pump of the heating circuits in the flow behind the buffer
+        s.append("<circle class=\"sch-pumpe kreis\" cx=\"657\" cy=\"130\" r=\"13\"/>"
+                + "<path class=\"sch-pfeil kreis\" d=\"M651 122v16l13-8z\"/>");
+        s.append("<text class=\"sch-name\" x=\"700\" y=\"40\">Heizkreise</text>"
+                + "<text class=\"sch-zeile\" x=\"700\" y=\"62\">Pumpe <tspan class=\"sch-wert\">")
+                .append(b.heizkreis() == null ? "–" : b.heizkreis() ? "an" : "aus").append("</tspan></text>");
         wert(s, 255, 118, "Vorlauf", b.vorlauf(), 1, "°C", "vl");
         wert(s, 255, 224, "Rücklauf", b.ruecklauf(), 1, "°C", "rl");
         zahl(s, 585, 171, b.puffer(), 1, "°C", "");
@@ -79,9 +84,10 @@ public final class Schema {
         unten(s, 375, 274, "Druck", b.druck(), 2, "bar");
         unten(s, 375, 296, "Wärme ≈", b.waermeKw(), 1, "kW");
         return s.append("</svg></div><p class=\"note\">Vorlauf und Rücklauf sind an der Wärmepumpe gemessen, also "
-                + "zwischen Wärmepumpe und Puffer. Aus den Heizkreisen hinter dem Puffer kommen keine Werte, sie sind "
-                + "deshalb grau; ihre Bewegung ist angenommen, solange in den letzten 24 Stunden geheizt wurde."
-                + "</p></section>").toString();
+                + "zwischen Wärmepumpe und Puffer. Aus den Heizkreisen hinter dem Puffer kommen keine Temperaturen, sie "
+                + "sind deshalb grau. Sie haben eine eigene Pumpe; das Wasser bewegt sich, solange der "
+                + "Wärmepumpenmanager sie eingeschaltet meldet (Pumpenstatus 0x01D2). In der Heizperiode läuft sie "
+                + "durchgehend, auch wenn die Wärmepumpe steht.</p></section>").toString();
     }
 
     private static void titel(StringBuilder s, int x, String name, String label, Double wert, int stellen,
@@ -130,6 +136,9 @@ public final class Schema {
         }
         if (b.heizstab()) {
             teile.add("Heizstab an");
+        }
+        if (b.heizkreis() != null) {
+            teile.add("Pumpe der Heizkreise " + (b.heizkreis() ? "an" : "aus"));
         }
         return String.join(", ", teile);
     }
@@ -184,6 +193,10 @@ public final class Schema {
             .sch-pfeil { fill: var(--muted); }
             .sch.pumpe .sch-pumpe { stroke: var(--ruecklauf); }
             .sch.pumpe .sch-pfeil { fill: var(--ruecklauf); }
+            .sch .sch-pumpe.kreis { stroke: var(--muted); }
+            .sch .sch-pfeil.kreis { fill: var(--muted); }
+            .sch.kreis .sch-pumpe.kreis { stroke: var(--text); }
+            .sch.kreis .sch-pfeil.kreis { fill: var(--text); }
             @keyframes sch-dreh { to { transform: rotate(360deg); } }
             @keyframes sch-fliess { to { stroke-dashoffset: -18; } }
             @media (prefers-reduced-motion: no-preference) {

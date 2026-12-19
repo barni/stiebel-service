@@ -64,6 +64,16 @@ public class WaermepumpeTest {
     }
 
     @Test
+    public void testHeizkreispumpe() {
+        // PUMPENSTATUS raw: 17 with both pumps, 16 with only the pump of the heating circuits, 1 and 0 in summer
+        assertTrue(Waermepumpe.ROHWERTE.contains(Waermepumpe.PUMPENSTATUS));
+        assertTrue(Waermepumpe.heizkreispumpe(17));
+        assertTrue(Waermepumpe.heizkreispumpe(16));
+        assertFalse(Waermepumpe.heizkreispumpe(1));
+        assertFalse(Waermepumpe.heizkreispumpe(0));
+    }
+
+    @Test
     public void testWaermeleistungOhneDurchfluss() {
         assertEquals(0.0, Waermepumpe.waermeleistung(0.0, 5.4), 0.0001);
     }
