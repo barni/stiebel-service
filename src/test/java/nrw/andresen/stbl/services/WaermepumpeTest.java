@@ -55,7 +55,7 @@ public class WaermepumpeTest {
 
     @Test
     public void testRohwerte() {
-        assertEquals(8, Waermepumpe.ROHWERTE.size());
+        assertEquals(12, Waermepumpe.ROHWERTE.size());
         // Node and index unique, names as stored in InfluxDB
         assertEquals(Waermepumpe.ROHWERTE.size(), Waermepumpe.ROHWERTE.stream().distinct().count());
         assertTrue(Waermepumpe.ROHWERTE.contains(new Waermepumpe.Rohwert(0x500, (short) 0x0668)));
