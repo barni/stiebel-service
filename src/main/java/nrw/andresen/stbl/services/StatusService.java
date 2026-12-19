@@ -178,10 +178,16 @@ public class StatusService {
         Double vorlauf = aktuell(wp::getVorlaufFein, jetzt);
         Double ruecklauf = aktuell(wp::getRuecklaufFein, jetzt);
         Double aussen = aktuell(wp::getAussentempWpm, jetzt);
+        // Whether the pump of the heating circuits runs is not on the bus: taken as running in the heating season,
+        // seen from a run within the last day
+        Instant gestoppt = wp.getVerdichterGestopptUm();
+        boolean heizkreis = laeuft != null && (laeuft || Boolean.TRUE.equals(abtauung)
+                || (gestoppt != null && gestoppt.isAfter(jetzt.minus(java.time.Duration.ofHours(24)))));
         return new Schema.Bild(Boolean.TRUE.equals(abtauung) ? "abtauen" : laeuft == null ? "unbekannt"
                 : laeuft ? "heizt" : "steht",
                 durchfluss != null && durchfluss > 0.5,
                 Boolean.TRUE.equals(aktuell(wp::isDHC_1On, jetzt)) || Boolean.TRUE.equals(aktuell(wp::isDHC_2On, jetzt)),
+                heizkreis,
                 aussen != null ? aussen : aktuell(wp::getAussentemp, jetzt),
                 vorlauf != null ? vorlauf : aktuell(wp::getVorlaufIstTemp, jetzt),
                 ruecklauf != null ? ruecklauf : aktuell(wp::getRuecklaufIstTemp, jetzt),

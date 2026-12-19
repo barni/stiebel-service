@@ -17,8 +17,9 @@ public final class Schema {
      * @param art      heizt, abtauen, steht or unbekannt
      * @param pumpe    water flows through the heat pump
      * @param heizstab the electric booster heater is on
+     * @param heizkreis the heating circuits are taken as flowing; there is no value from them
      */
-    public record Bild(String art, boolean pumpe, boolean heizstab, Double aussen, Double vorlauf, Double ruecklauf,
+    public record Bild(String art, boolean pumpe, boolean heizstab, boolean heizkreis, Double aussen, Double vorlauf, Double ruecklauf,
                        Double puffer, Double pufferSoll, Double durchfluss, Double hz, Double leistungW,
                        Double waermeKw, Double druck) {
     }
@@ -37,7 +38,7 @@ public final class Schema {
                 + "<div class=\"sch-kopf\"><h2>Anlagenschema</h2><span class=\"sch-zustand ").append(b.art())
                 .append("\">").append(zustand).append("</span></div><div class=\"sch-rahmen\">"
                         + "<svg class=\"sch ").append(b.art()).append(b.pumpe() ? " pumpe" : "")
-                .append(b.heizstab() ? " heizstab" : "").append("\" viewBox=\"0 0 760 310\" role=\"img\" aria-label=\"")
+                .append(b.heizstab() ? " heizstab" : "").append(b.heizkreis() ? " kreis" : "").append("\" viewBox=\"0 0 760 310\" role=\"img\" aria-label=\"")
                 .append(Rahmen.text(beschreibung(b, zustand))).append("\">");
         // Pipes below the devices: flow at the top from left to right, return at the bottom back
         s.append("<path class=\"sch-rohr vl\" d=\"M210 130H300M450 130H540\"/>"
@@ -46,7 +47,9 @@ public final class Schema {
                 + "<path class=\"sch-fluss rl\" d=\"M540 200H450M300 200H210\"/>"
                 // No values from the heating circuits: drawn without color and without movement
                 + "<path class=\"sch-rohr ohne\" d=\"M630 130H680M680 200H630\"/>"
-                + "<path class=\"sch-rohr ohne\" d=\"M680 130h60v14h-50v14h50v14h-50v14h50v14h-60\"/>");
+                + "<path class=\"sch-rohr ohne\" d=\"M680 130h60v14h-50v14h50v14h-50v14h50v14h-60\"/>"
+                // From the buffer through the circuits and back, in one piece so the points keep their distance
+                + "<path class=\"sch-fluss kreis\" d=\"M630 130H740v14h-50v14h50v14h-50v14h50v14H630\"/>");
         // Outdoor unit with the fan
         s.append("<rect class=\"sch-geraet aussen\" x=\"20\" y=\"80\" width=\"190\" height=\"170\" rx=\"14\"/>"
                 + "<circle class=\"sch-ring\" cx=\"115\" cy=\"165\" r=\"60\"/><g class=\"sch-rotor\">"
@@ -76,8 +79,10 @@ public final class Schema {
         unten(s, 115, 296, "Leistung ≈", b.leistungW(), 0, "W");
         unten(s, 375, 274, "Druck", b.druck(), 2, "bar");
         unten(s, 375, 296, "Wärme ≈", b.waermeKw(), 1, "kW");
-        return s.append("</svg></div><p class=\"note\">Vorlauf oben, Rücklauf unten. Die Leitungen zu den Heizkreisen "
-                + "sind grau, weil die Wärmepumpe von dort keine Werte meldet.</p></section>").toString();
+        return s.append("</svg></div><p class=\"note\">Vorlauf und Rücklauf sind an der Wärmepumpe gemessen, also "
+                + "zwischen Wärmepumpe und Puffer. Aus den Heizkreisen hinter dem Puffer kommen keine Werte, sie sind "
+                + "deshalb grau; ihre Bewegung ist angenommen, solange in den letzten 24 Stunden geheizt wurde."
+                + "</p></section>").toString();
     }
 
     private static void titel(StringBuilder s, int x, String name, String label, Double wert, int stellen,
@@ -169,6 +174,9 @@ public final class Schema {
             .sch.pumpe .sch-fluss { opacity: 1; }
             .sch-fluss.vl { stroke: var(--vorlauf); }
             .sch-fluss.rl { stroke: var(--ruecklauf); }
+            .sch-fluss.kreis { stroke: var(--muted); stroke-width: 3; }
+            .sch.pumpe .sch-fluss.kreis { opacity: 0; }
+            .sch.kreis .sch-fluss.kreis { opacity: 1; }
             .sch-stab { fill: var(--card); stroke: var(--line); stroke-width: 2; }
             .sch-wendel { fill: none; stroke: var(--muted); stroke-width: 2; stroke-linejoin: round; }
             .sch.heizstab .sch-stab { stroke: var(--warn); fill: var(--warn-bg); }
@@ -182,6 +190,7 @@ public final class Schema {
             @media (prefers-reduced-motion: no-preference) {
               .sch.heizt .sch-rotor { animation: sch-dreh 2.4s linear infinite; }
               .sch.pumpe .sch-fluss { animation: sch-fliess 0.9s linear infinite; }
+              .sch.kreis .sch-fluss.kreis { animation: sch-fliess 1.5s linear infinite; }
             }
             """;
 }
