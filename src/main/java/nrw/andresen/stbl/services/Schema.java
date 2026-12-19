@@ -73,8 +73,7 @@ public final class Schema {
         s.append("<text class=\"sch-name\" x=\"710\" y=\"40\">Heizkreise</text>");
         wert(s, 255, 118, "Vorlauf", b.vorlauf(), 1, "°C", "vl");
         wert(s, 255, 224, "Rücklauf", b.ruecklauf(), 1, "°C", "rl");
-        s.append("<text class=\"sch-klein\" x=\"585\" y=\"152\">Fühler</text>");
-        zahl(s, 585, 174, b.puffer(), 1, "°C", "");
+        zahl(s, 585, 171, b.puffer(), 1, "°C", "");
         unten(s, 115, 274, "Verdichter", b.hz(), 0, "Hz");
         unten(s, 115, 296, "Leistung ≈", b.leistungW(), 0, "W");
         unten(s, 375, 274, "Druck", b.druck(), 2, "bar");

@@ -634,6 +634,17 @@ public class StatusService {
                         + "0,4 K kleiner als die feine Spreizung. Der Sollwert steht unter Einstellungen "
                         + "(Soll-Spreizung).")
                 .formula("Vorlauf grob − Rücklauf grob")
+                .row("Puffer-Soll", "°C", 1, "VorlaufSoll", wp::getVorlaufSoll)
+                .info("Sollwert aus der Heizkurve, den der Manager (0x180) alle 10 s an die Wärmepumpe schreibt "
+                        + "(HILFSKESSELSOLL, 0x01D7, gleich PUFFERSOLL 0x01D5), abgefragt bei der Wärmepumpe (0x500). "
+                        + "Im Pufferbetrieb regelt der Manager den Rücklauffühler am Puffer („Puffer (Rücklauf WPM)“) auf diesen Wert; "
+                        + "der Vorlauf liegt im Lauf entsprechend einige Kelvin darüber. Gespeichert als VorlaufSoll.")
+                .row("Puffer (Rücklauf WPM)", "°C", 1, "RuecklaufWPM", wp::getRuecklaufWpm)
+                .info("Rücklauf am Fühler des Wärmepumpenmanagers (0x180, 0x0016), den er dem Bedienteil alle 10 s "
+                        + "meldet, auf dem Bus mitgelesen, nur mit „Alle Nachrichten empfangen“. Eigener Fühler, im "
+                        + "Pufferbetrieb der Rücklauffühler am Puffer: Auf ihn regelt der Manager (siehe Regler-Integral). "
+                        + "Kann vom Rücklauf der Wärmepumpe etwas abweichen. Denselben Wert schreibt der Manager als "
+                        + "Heizkreis-Isttemperatur (0x02CA) an die Wärmepumpe.")
                 .row("Volumenstrom", "l/min", 1, "WasserVolumenstrom", wp::getVolumenstrom)
                 .info("Heizwasser, das durch die Wärmepumpe fließt (0x500), jede Minute abgefragt. Die Pumpe "
                         + "regelt ihn so, dass die Soll-Spreizung erreicht wird; bei kleiner Leistung fließt deshalb "
@@ -655,20 +666,9 @@ public class StatusService {
                         + "während der Verdichter läuft." + anlage.arbeitszahl())
                 .formula(Waermepumpe.formelArbeitszahl())
                 .ersatz("aus")
-                .row("Puffer-Soll", "°C", 1, "VorlaufSoll", wp::getVorlaufSoll)
-                .info("Sollwert aus der Heizkurve, den der Manager (0x180) alle 10 s an die Wärmepumpe schreibt "
-                        + "(HILFSKESSELSOLL, 0x01D7, gleich PUFFERSOLL 0x01D5), abgefragt bei der Wärmepumpe (0x500). "
-                        + "Im Pufferbetrieb regelt der Manager den Rücklauffühler am WPM (Rücklauf WPM) auf diesen Wert; "
-                        + "der Vorlauf liegt im Lauf entsprechend einige Kelvin darüber. Gespeichert als VorlaufSoll.")
-                .row("Rücklauf WPM", "°C", 1, "RuecklaufWPM", wp::getRuecklaufWpm)
-                .info("Rücklauf am Fühler des Wärmepumpenmanagers (0x180, 0x0016), den er dem Bedienteil alle 10 s "
-                        + "meldet, auf dem Bus mitgelesen, nur mit „Alle Nachrichten empfangen“. Eigener Fühler, im "
-                        + "Pufferbetrieb der Rücklauffühler am Puffer: Auf ihn regelt der Manager (siehe Regler-Integral). "
-                        + "Kann vom Rücklauf der Wärmepumpe etwas abweichen. Denselben Wert schreibt der Manager als "
-                        + "Heizkreis-Isttemperatur (0x02CA) an die Wärmepumpe.")
                 .row("Regler-Integral", "", 0, "RegelIntegral", wp::getRegelIntegral)
                 .info("Integral der Regelabweichung, das der Manager alle 10 s an die Wärmepumpe schreibt (0x0917). "
-                        + "Ändert sich gleichmäßig mit der Abweichung des Rücklauffühlers am WPM (Rücklauf WPM) vom "
+                        + "Ändert sich gleichmäßig mit der Abweichung des Rücklauffühlers am Puffer („Puffer (Rücklauf WPM)“) vom "
                         + "Puffer-Soll: beobachtet etwa 40 je Minute und Kelvin, darüber steigt es, darunter fällt es. "
                         + "Bei -1000 springt das Integral auf 0, 40 bis 60 s später startet "
                         + "der Verdichter, kurz mit 40 Hz. Fällt es danach weiter, steigt die Frequenz-Anforderung und "
