@@ -130,9 +130,9 @@ public class Waermepumpe {
             new Rohwert(MANAGER, (short) 0x06ac), new Rohwert(WP_MANAGER, (short) 0x0a37),
             // Since 2026-12-19, to find a sign of the pump of the heating circuits behind the buffer: PUMPENSTATUS
             // 0x01d2 was 0x1100 while the pump of the heat pump ran and 0x1000 at standstill (2026-11-17), so 0x1000
-            // may be a second pump that is always on; which of the two nodes answers was not noted. WP_PUMPENSTATUS
-            // 0xfdad was 0x0100 in the bus scan, HZK_PUMPE 0x0053 always 0.
-            new Rohwert(MANAGER, (short) 0x01d2), new Rohwert(WP_MANAGER, (short) 0x01d2),
+            // may be a second pump that is always on; only 0x180 answers, 0x480 does not (2026-12-19).
+            // WP_PUMPENSTATUS 0xfdad was 0x0100 in the bus scan, HZK_PUMPE 0x0053 always 0.
+            new Rohwert(MANAGER, (short) 0x01d2),
             new Rohwert(MANAGER, (short) 0xfdad), new Rohwert(MANAGER, (short) 0x0053));
     // The heat pump defrosts when the compensated dew point falls this far below the reference (2026-11-17)
     static final double ABTAU_SCHWELLE_K = 3.1;
