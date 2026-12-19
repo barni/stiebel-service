@@ -40,11 +40,12 @@ public final class Schema {
                         + "<svg class=\"sch ").append(b.art()).append(b.pumpe() ? " pumpe" : "")
                 .append(b.heizstab() ? " heizstab" : "").append(Boolean.TRUE.equals(b.heizkreis()) ? " kreis" : "").append("\" viewBox=\"0 0 760 310\" role=\"img\" aria-label=\"")
                 .append(Rahmen.text(beschreibung(b, zustand))).append("\">");
-        // Pipes below the devices: flow at the top from left to right, return at the bottom back
+        // Pipes below the devices: flow at the top from left to right through the hydraulic module, return at the
+        // bottom from the buffer straight back to the outdoor unit, past the module
         s.append("<path class=\"sch-rohr vl\" d=\"M210 130H300M450 130H540\"/>"
-                + "<path class=\"sch-rohr rl\" d=\"M540 200H450M300 200H210\"/>"
+                + "<path class=\"sch-rohr rl\" d=\"M540 200H210\"/>"
                 + "<path class=\"sch-fluss vl\" d=\"M210 130H300M450 130H540\"/>"
-                + "<path class=\"sch-fluss rl\" d=\"M540 200H450M300 200H210\"/>"
+                + "<path class=\"sch-fluss rl\" d=\"M540 200H210\"/>"
                 // No temperatures from the heating circuits: drawn without color, moving with their own pump
                 + "<path class=\"sch-rohr ohne\" d=\"M630 130H680M680 200H630\"/>"
                 + "<path class=\"sch-rohr ohne\" d=\"M680 130h60v14h-50v14h50v14h-50v14h50v14h-60\"/>"
@@ -57,14 +58,15 @@ public final class Schema {
                 + "<path d=\"M115 165c-6-22 2-44 18-52 8 18 2 40-18 52z\" transform=\"rotate(120 115 165)\"/>"
                 + "<path d=\"M115 165c-6-22 2-44 18-52 8 18 2 40-18 52z\" transform=\"rotate(240 115 165)\"/></g>"
                 + "<circle class=\"sch-nabe\" cx=\"115\" cy=\"165\" r=\"7\"/>");
-        // Hydraulic module: booster heater in the flow, pump in the return
-        s.append("<rect class=\"sch-geraet\" x=\"300\" y=\"80\" width=\"150\" height=\"170\" rx=\"14\"/>"
-                + "<path class=\"sch-rohr vl innen\" d=\"M300 130H450\"/><path class=\"sch-rohr rl innen\" d=\"M450 200H300\"/>"
-                + "<path class=\"sch-fluss vl\" d=\"M300 130H450\"/><path class=\"sch-fluss rl\" d=\"M450 200H300\"/>"
-                + "<rect class=\"sch-stab\" x=\"345\" y=\"119\" width=\"60\" height=\"22\" rx=\"6\"/>"
-                + "<path class=\"sch-wendel\" d=\"M352 130l6-6 8 12 8-12 8 12 8-12 6 6\"/>"
-                + "<circle class=\"sch-pumpe\" cx=\"375\" cy=\"200\" r=\"15\"/>"
-                + "<path class=\"sch-pfeil\" d=\"M382 191v18l-15-9z\"/>");
+        // Hydraulic module: only the flow passes through it, with the booster heater and the buffer loading pump;
+        // the order of the two inside the module is not known
+        s.append("<rect class=\"sch-geraet\" x=\"300\" y=\"80\" width=\"150\" height=\"95\" rx=\"14\"/>"
+                + "<path class=\"sch-rohr vl innen\" d=\"M300 130H450\"/>"
+                + "<path class=\"sch-fluss vl\" d=\"M300 130H450\"/>"
+                + "<rect class=\"sch-stab\" x=\"314\" y=\"119\" width=\"60\" height=\"22\" rx=\"6\"/>"
+                + "<path class=\"sch-wendel\" d=\"M321 130l6-6 8 12 8-12 8 12 8-12 6 6\"/>"
+                + "<circle class=\"sch-pumpe\" cx=\"412\" cy=\"130\" r=\"15\"/>"
+                + "<path class=\"sch-pfeil\" d=\"M405 121v18l15-9z\"/>");
         // Buffer
         s.append("<rect class=\"sch-geraet puffer\" x=\"540\" y=\"70\" width=\"90\" height=\"190\" rx=\"28\"/>");
         titel(s, 115, "Außengerät", "Außen", b.aussen(), 1, "°C");
@@ -87,7 +89,9 @@ public final class Schema {
                 + "zwischen Wärmepumpe und Puffer. Aus den Heizkreisen hinter dem Puffer kommen keine Temperaturen, sie "
                 + "sind deshalb grau. Sie haben eine eigene Pumpe; das Wasser bewegt sich, solange der "
                 + "Wärmepumpenmanager sie eingeschaltet meldet (Pumpenstatus 0x01D2). In der Heizperiode läuft sie "
-                + "durchgehend, auch wenn die Wärmepumpe steht.</p></section>").toString();
+                + "durchgehend, auch wenn die Wärmepumpe steht. Beim Abtauen fließt das Wasser in dieselbe Richtung, kommt "
+                + "aber kälter aus dem Außengerät zurück, als es hineinging; die Farben von Vorlauf und Rücklauf "
+                + "tauschen deshalb.</p></section>").toString();
     }
 
     private static void titel(StringBuilder s, int x, String name, String label, Double wert, int stellen,
@@ -191,8 +195,16 @@ public final class Schema {
             .sch.heizstab .sch-wendel { stroke: var(--warn); }
             .sch-pumpe { fill: var(--card); stroke: var(--muted); stroke-width: 2; }
             .sch-pfeil { fill: var(--muted); }
-            .sch.pumpe .sch-pumpe { stroke: var(--ruecklauf); }
-            .sch.pumpe .sch-pfeil { fill: var(--ruecklauf); }
+            .sch.pumpe .sch-pumpe { stroke: var(--vorlauf); }
+            .sch.pumpe .sch-pfeil { fill: var(--vorlauf); }
+            /* Defrosting: the water keeps its direction but comes back colder from the outdoor unit than it went
+               there, so the colors of flow and return change places */
+            .sch.abtauen.pumpe .sch-rohr.vl { stroke: color-mix(in srgb, var(--ruecklauf) 45%, var(--bg)); }
+            .sch.abtauen.pumpe .sch-rohr.rl { stroke: color-mix(in srgb, var(--vorlauf) 45%, var(--bg)); }
+            .sch.abtauen .sch-fluss.vl, .sch.abtauen.pumpe .sch-pumpe:not(.kreis) { stroke: var(--ruecklauf); }
+            .sch.abtauen .sch-fluss.rl { stroke: var(--vorlauf); }
+            .sch.abtauen .sch-zahl.vl, .sch.abtauen.pumpe .sch-pfeil:not(.kreis) { fill: var(--ruecklauf); }
+            .sch.abtauen .sch-zahl.rl { fill: var(--vorlauf); }
             .sch .sch-pumpe.kreis { stroke: var(--muted); }
             .sch .sch-pfeil.kreis { fill: var(--muted); }
             .sch.kreis .sch-pumpe.kreis { stroke: var(--text); }
