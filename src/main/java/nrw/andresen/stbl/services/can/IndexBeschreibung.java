@@ -141,7 +141,7 @@ public final class IndexBeschreibung {
             entry((short) 0x002C, "Mischerlaufzeit, der Manager schreibt sie an die Wärmepumpe, immer 0."),
             entry((short) 0x02CA, "Der Manager schreibt ihn alle 10 s an die Wärmepumpe, direkt vor dem "
                     + "Regler-Integral: Ist-Temperatur des Heizkreises in 0,1 °C (HKISTTEMP in "
-                    + "OneESP32ToRuleThemAll). Keine Materialnummer. Im Stillstand gleich dem Rücklauf WPM (z. B. 254 = "
+                    + "OneESP32ToRuleThemAll). Keine Materialnummer. Im Stillstand gleich dem Pufferfühler (Rücklauf WPM, z. B. 254 = "
                     + "25,4 °C), beim Heizen beobachtet nie mehr als 0,2 K davon entfernt. Deshalb nicht eigens "
                     + "gespeichert."),
             entry((short) 0x0199, "Softwarenummer des Geräts, stündlich vom Manager (0x180) und von der Außeneinheit "
