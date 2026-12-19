@@ -20,6 +20,11 @@ public class SchemaTest {
         assertTrue(html.contains("aria-label=\"Heizt, außen 9,8 °C, Vorlauf 33,1 °C, Rücklauf 28,6 °C, "
                 + "Durchfluss 14,2 l/min, Pumpe der Heizkreise an\""));
         assertTrue(html.contains("Pumpe <tspan class=\"sch-wert\">an</tspan>"));
+        // The return runs from the buffer straight to the outdoor unit, the pump sits in the flow
+        assertTrue(html.contains("<path class=\"sch-fluss rl\" d=\"M540 200H210\"/>"));
+        assertTrue(html.contains("<circle class=\"sch-pumpe\" cx=\"412\" cy=\"130\" r=\"15\"/>"));
+        // Defrosting swaps the colors of flow and return
+        assertTrue(Schema.CSS.contains(".sch.abtauen .sch-fluss.rl { stroke: var(--vorlauf); }"));
     }
 
     @Test
