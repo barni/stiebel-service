@@ -40,13 +40,19 @@ public final class Schema {
                         + "<svg class=\"sch ").append(b.art()).append(b.pumpe() ? " pumpe" : "")
                 .append(b.heizstab() ? " heizstab" : "").append(Boolean.TRUE.equals(b.heizkreis()) ? " kreis" : "").append("\" viewBox=\"0 0 760 310\" role=\"img\" aria-label=\"")
                 .append(Rahmen.text(beschreibung(b, zustand))).append("\">");
+        // Color of the heating circuits from the flow at the top to the return at the bottom; in user space, as a
+        // horizontal pipe has no height to span a gradient
+        s.append("<defs><linearGradient id=\"sch-kreis\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"130\" "
+                + "x2=\"0\" y2=\"200\"><stop class=\"sch-warm\" offset=\"0\"/><stop class=\"sch-kalt\" offset=\"1\"/>"
+                + "</linearGradient></defs>");
         // Pipes below the devices: flow at the top from left to right through the hydraulic module, return at the
         // bottom from the buffer straight back to the outdoor unit, past the module
         s.append("<path class=\"sch-rohr vl\" d=\"M210 130H300M450 130H540\"/>"
                 + "<path class=\"sch-rohr rl\" d=\"M540 200H210\"/>"
                 + "<path class=\"sch-fluss vl\" d=\"M210 130H300M450 130H540\"/>"
                 + "<path class=\"sch-fluss rl\" d=\"M540 200H210\"/>"
-                // No temperatures from the heating circuits: drawn without color, moving with their own pump
+                // No temperatures from the heating circuits: grey while their pump is off, from warm to cool
+                // while it runs, as the water gives its heat to the floor on the way
                 + "<path class=\"sch-rohr ohne\" d=\"M630 130H680M680 200H630\"/>"
                 + "<path class=\"sch-rohr ohne\" d=\"M680 130h60v14h-50v14h50v14h-50v14h50v14h-60\"/>"
                 // From the buffer through the circuits and back, in one piece so the points keep their distance
@@ -86,9 +92,10 @@ public final class Schema {
         unten(s, 375, 274, "Druck", b.druck(), 2, "bar");
         unten(s, 375, 296, "Wärme ≈", b.waermeKw(), 1, "kW");
         return s.append("</svg></div><p class=\"note\">Vorlauf und Rücklauf sind an der Wärmepumpe gemessen, also "
-                + "zwischen Wärmepumpe und Puffer. Aus den Heizkreisen hinter dem Puffer kommen keine Temperaturen, sie "
-                + "sind deshalb grau. Sie haben eine eigene Pumpe; das Wasser bewegt sich, solange der "
-                + "Wärmepumpenmanager sie eingeschaltet meldet (Pumpenstatus 0x01D2). In der Heizperiode läuft sie "
+                + "zwischen Wärmepumpe und Puffer. Aus den Heizkreisen hinter dem Puffer kommen keine Temperaturen. "
+                + "Sie haben eine eigene Pumpe; das Wasser bewegt sich, solange der "
+                + "Wärmepumpenmanager sie eingeschaltet meldet (Pumpenstatus 0x01D2). Der Verlauf von Rot nach "
+                + "Blau zeigt dann nur, dass das Wasser im Fußboden abkühlt; steht die Pumpe, sind die Heizkreise grau. In der Heizperiode läuft sie "
                 + "durchgehend, auch wenn die Wärmepumpe steht. Beim Abtauen fließt das Wasser in dieselbe Richtung, kommt "
                 + "aber kälter aus dem Außengerät zurück, als es hineinging; die Farben von Vorlauf und Rücklauf "
                 + "tauschen deshalb.</p></section>").toString();
@@ -207,8 +214,12 @@ public final class Schema {
             .sch.abtauen .sch-zahl.rl { fill: var(--vorlauf); }
             .sch .sch-pumpe.kreis { stroke: var(--muted); }
             .sch .sch-pfeil.kreis { fill: var(--muted); }
-            .sch.kreis .sch-pumpe.kreis { stroke: var(--text); }
-            .sch.kreis .sch-pfeil.kreis { fill: var(--text); }
+            .sch.kreis .sch-pumpe.kreis { stroke: var(--vorlauf); }
+            .sch.kreis .sch-pfeil.kreis { fill: var(--vorlauf); }
+            .sch-warm { stop-color: var(--vorlauf); }
+            .sch-kalt { stop-color: var(--ruecklauf); }
+            .sch.kreis .sch-rohr.ohne { stroke: url(#sch-kreis); stroke-opacity: 0.45; }
+            .sch.kreis .sch-fluss.kreis { stroke: url(#sch-kreis); }
             @keyframes sch-dreh { to { transform: rotate(360deg); } }
             @keyframes sch-fliess { to { stroke-dashoffset: -18; } }
             @media (prefers-reduced-motion: no-preference) {

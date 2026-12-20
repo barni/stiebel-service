@@ -23,6 +23,9 @@ public class SchemaTest {
         // The return runs from the buffer straight to the outdoor unit, the pump sits in the flow
         assertTrue(html.contains("<path class=\"sch-fluss rl\" d=\"M540 200H210\"/>"));
         assertTrue(html.contains("<circle class=\"sch-pumpe\" cx=\"412\" cy=\"130\" r=\"15\"/>"));
+        // Heating circuits from warm to cool while their pump runs
+        assertTrue(html.contains("<linearGradient id=\"sch-kreis\" gradientUnits=\"userSpaceOnUse\""));
+        assertTrue(Schema.CSS.contains(".sch.kreis .sch-fluss.kreis { stroke: url(#sch-kreis); }"));
         // Defrosting swaps the colors of flow and return
         assertTrue(Schema.CSS.contains(".sch.abtauen .sch-fluss.rl { stroke: var(--vorlauf); }"));
     }
