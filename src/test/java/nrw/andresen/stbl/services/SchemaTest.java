@@ -11,18 +11,25 @@ public class SchemaTest {
     @Test
     public void testHeizt() {
         String html = Schema.html(new Schema.Bild("heizt", true, false, true, 9.8, 33.1, 28.6, 28.4, 29.0, 14.2, 42.0,
-                620.0, 3.2, 1.74));
+                620.0, 3.2, 1.74, 5.2, "2:10 h"));
         // The classes switch the movement on: the fan while heating, the water while the pump runs
         assertTrue(html.contains("<svg class=\"sch heizt pumpe kreis\""));
-        assertTrue(html.contains("<text class=\"sch-zahl vl\" x=\"255\" y=\"118\"><tspan class=\"sch-wert\">33,1 °C</tspan>"));
+        assertTrue(html.contains("<text class=\"sch-zahl vl\" x=\"255\" y=\"138\"><tspan class=\"sch-wert\">33,1 °C</tspan>"));
         assertTrue(html.contains("Verdichter <tspan class=\"sch-wert\">42 Hz</tspan>"));
         assertTrue(html.contains("Druck <tspan class=\"sch-wert\">1,74 bar</tspan>"));
         assertTrue(html.contains("aria-label=\"Heizt, außen 9,8 °C, Vorlauf 33,1 °C, Rücklauf 28,6 °C, "
                 + "Durchfluss 14,2 l/min, Pumpe der Heizkreise an\""));
         assertTrue(html.contains("Pumpe <tspan class=\"sch-wert\">an</tspan>"));
         // The return runs from the buffer straight to the outdoor unit, the pump sits in the flow
-        assertTrue(html.contains("<path class=\"sch-fluss rl\" d=\"M540 200H210\"/>"));
-        assertTrue(html.contains("<circle class=\"sch-pumpe\" cx=\"412\" cy=\"130\" r=\"15\"/>"));
+        assertTrue(html.contains("<path class=\"sch-fluss rl\" d=\"M540 252H210\"/>"));
+        assertTrue(html.contains("<circle class=\"sch-pumpe\" cx=\"412\" cy=\"150\" r=\"15\"/>"));
+        // Four connections at the buffer: the heating circuits leave at the top and come back above the return
+        assertTrue(html.contains("d=\"M630 100H740v21h-50v21h50v21h-50v21h50v21H630\""));
+        // Buffer value at the bottom where the sensor sits, spread and efficiency from the values, duration in the pill
+        assertTrue(html.contains("<text class=\"sch-zahl \" x=\"585\" y=\"256\"><tspan class=\"sch-wert\">28,4 °C</tspan>"));
+        assertTrue(html.contains("<tspan class=\"sch-wert\">4,5 K</tspan>"));
+        assertTrue(html.contains("Arbeitszahl ≈ <tspan class=\"sch-wert\">5,2</tspan>"));
+        assertTrue(html.contains(">Heizt seit 2:10 h</span>"));
         // Heating circuits from warm to cool while their pump runs
         assertTrue(html.contains("<linearGradient id=\"sch-kreis\" gradientUnits=\"userSpaceOnUse\""));
         assertTrue(Schema.CSS.contains(".sch.kreis .sch-fluss.kreis { stroke: url(#sch-kreis); }"));
@@ -33,12 +40,12 @@ public class SchemaTest {
     @Test
     public void testAbtauenUndOhneWerte() {
         String abtauen = Schema.html(new Schema.Bild("abtauen", true, true, false, -2.0, 24.0, 27.0, 28.0, 30.0, 20.0, 60.0,
-                1500.0, null, 1.7));
+                1500.0, null, 1.7, null, null));
         assertTrue(abtauen.contains("<svg class=\"sch abtauen pumpe heizstab\"") && abtauen.contains(">Taut ab</span>"));
         assertTrue(abtauen.contains("Wärme ≈ <tspan class=\"sch-wert\">–</tspan>") && abtauen.contains("Heizstab an"));
         // Dead CAN bus: no value, no movement
         String ohne = Schema.html(new Schema.Bild("unbekannt", false, false, null, null, null, null, null, null, null, null,
-                null, null, null));
+                null, null, null, null, null));
         assertTrue(ohne.contains("<svg class=\"sch unbekannt\"") && ohne.contains(">Keine Daten</span>"));
         assertFalse(ohne.contains("°C</tspan>"));
         assertTrue(ohne.contains("Pumpe <tspan class=\"sch-wert\">–</tspan>"));
@@ -47,7 +54,9 @@ public class SchemaTest {
         assertTrue(abtauen.contains("Pumpe <tspan class=\"sch-wert\">aus</tspan>"));
         // Standing still in the heating season: the heat pump rests, the circuits keep flowing
         String steht = Schema.html(new Schema.Bild("steht", false, false, true, 9.0, 28.0, 27.0, 27.5, 28.0, 0.0, 0.0,
-                0.0, 0.0, 1.7));
-        assertTrue(steht.contains("<svg class=\"sch steht kreis\""));
+                0.0, 0.0, 1.7, null, "42 min"));
+        assertTrue(steht.contains("<svg class=\"sch steht kreis\"") && steht.contains(">Stillstand seit 42 min</span>"));
+        // No spread without water flowing through the heat pump
+        assertFalse(steht.contains(" K</tspan>"));
     }
 }
