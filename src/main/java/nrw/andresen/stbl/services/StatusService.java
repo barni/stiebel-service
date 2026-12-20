@@ -195,7 +195,8 @@ public class StatusService {
                 aktuell(wp::getVerdichterDrehzahl, jetzt), schein == null ? null : Waermepumpe.wirkleistung(schein),
                 aktuell(wp::getWaermeleistung, jetzt), aktuell(wp::getHeizungsdruck, jetzt),
                 aktuell(wp::getArbeitszahl, jetzt), seit(laeuft, abtauung, jetzt),
-                offen == null ? null : offen.offen(), offen == null ? null : offen.gesamt());
+                offen == null ? null : offen.offen(), offen == null ? null : offen.gesamt(),
+                offen == null ? List.of() : offen.kreise());
     }
 
     /**
