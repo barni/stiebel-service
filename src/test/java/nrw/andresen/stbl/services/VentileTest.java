@@ -1,5 +1,6 @@
 package nrw.andresen.stbl.services;
 
+import nrw.andresen.stbl.services.influx.InfluxController;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -39,18 +40,30 @@ public class VentileTest {
         assertTrue(flux.startsWith("from(bucket: \"home_assistant\") |> range(start: -10m)"));
         assertTrue(Ventile.flux("b", List.of("a"), Ventile.SUCHEN).contains("range(start: -129600m)"));
         assertTrue(flux.contains("r.entity_id =~ /^(bad_ventil|.*_stellgroesse|kueche_.*)$/"));
-        assertTrue(flux.endsWith("|> group(columns: [\"entity_id\"]) |> last()"));
+        assertTrue(flux.endsWith("|> group(columns: [\"entity_id\"]) |> sort(columns: [\"_time\"]) |> last()"));
     }
 
     @Test
     public void testZaehlen() {
-        Map<String, Double> letzte = new LinkedHashMap<>();
-        letzte.put("bad", 0.0);
-        letzte.put("kueche", 12.0);
-        // A switch stores 1 for open
-        letzte.put("flur", 1.0);
+        Map<String, InfluxController.Letzter> letzte = new LinkedHashMap<>();
+        letzte.put("kueche_stell", new InfluxController.Letzter(12.0, "Küche Stellgröße Heizung"));
+        letzte.put("bad_stell", new InfluxController.Letzter(0.0, "Bad Stellgröße Heizung"));
+        // Without a display name the entity stands in
+        letzte.put("flur_kg_stellgroesse_heizung", new InfluxController.Letzter(1.0, null));
         Instant jetzt = Instant.parse("2026-12-20T10:00:00Z");
-        assertEquals(new Ventile.Stand(2, 3, jetzt), Ventile.zaehlen(letzte, jetzt));
+        assertEquals(new Ventile.Stand(2, 3, jetzt, List.of(new Ventile.Kreis("Bad Stellgröße", 0.0),
+                new Ventile.Kreis("flur kg stellgroesse", 1.0), new Ventile.Kreis("Küche Stellgröße", 12.0))),
+                Ventile.zaehlen(letzte, jetzt));
+    }
+
+    @Test
+    public void testNamen() {
+        assertEquals(List.of("Bad", "Flur KG"), Ventile.namen(List.of("Bad Stellgröße Heizung", "Flur KG Stellgröße Heizung")));
+        assertEquals(List.of("Bad", "Küche"), Ventile.namen(List.of("Ventil Bad", "ventil Küche")));
+        // At least one word stays, a single name stays as it is
+        assertEquals(List.of("Ventil", "Ventil"), Ventile.namen(List.of("Ventil", "Ventil")));
+        assertEquals(List.of("Heizung Bad", "Heizung"), Ventile.namen(List.of("Heizung Bad", "Heizung")));
+        assertEquals(List.of("Bad Stellgröße"), Ventile.namen(List.of("Bad Stellgröße")));
     }
 
     @Test

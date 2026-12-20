@@ -20,12 +20,13 @@ public final class Schema {
      * @param heizkreis the manager has switched on the pump of the heating circuits, null if unknown
      * @param offen    open valves of the heating circuits and
      * @param ventile  their number, both null without the setting for them
+     * @param kreise   the valves one by one for the picture of the heating circuits, empty without them
      * @param seit     how long the heat pump has been running or standing still, e.g. "2:10 h", null if unknown
      */
     public record Bild(String art, boolean pumpe, boolean heizstab, Boolean heizkreis, Double aussen, Double vorlauf, Double ruecklauf,
                        Double puffer, Double pufferSoll, Double durchfluss, Double hz, Double leistungW,
                        Double waermeKw, Double druck, Double arbeitszahl, String seit,
-                       Integer offen, Integer ventile) {
+                       Integer offen, Integer ventile, java.util.List<Ventile.Kreis> kreise) {
     }
 
     private Schema() {
@@ -113,7 +114,9 @@ public final class Schema {
         unten(s, 375, 298, "Druck", b.druck(), 2, "bar");
         unten(s, 375, 320, "Wärme ≈", b.waermeKw(), 1, "kW");
         unten(s, 375, 342, "Arbeitszahl ≈", b.arbeitszahl(), 1, "");
-        return s.append("</svg></div><p class=\"note\">Vorlauf und Rücklauf sind an der Wärmepumpe gemessen, also "
+        s.append("</svg></div>");
+        kreise(s, b);
+        return s.append("<p class=\"note\">Vorlauf und Rücklauf sind an der Wärmepumpe gemessen, also "
                 + "zwischen Wärmepumpe und Puffer. Aus den Heizkreisen hinter dem Puffer kommen keine Temperaturen. "
                 + "Sie haben eine eigene Pumpe; das Wasser bewegt sich, solange der "
                 + "Wärmepumpenmanager sie eingeschaltet meldet (Pumpenstatus 0x01D2). Der Verlauf von Rot nach "
@@ -122,7 +125,69 @@ public final class Schema {
                 + "Rücklauf der Heizkreise an. Die Spreizung ist Vorlauf minus Rücklauf und steht nur da, solange Wasser "
                 + "durch die Wärmepumpe fließt. Beim Abtauen fließt das Wasser in dieselbe Richtung, kommt "
                 + "aber kälter aus dem Außengerät zurück, als es hineinging; die Farben von Vorlauf und Rücklauf "
-                + "tauschen deshalb.</p></section>").toString();
+                + "tauschen deshalb.").append(b.kreise() == null || b.kreise().isEmpty() ? ""
+                : " Das Bild der Heizkreise zeigt je Raum, wie weit der Raumregler das Ventil öffnet; den Durchfluss "
+                + "der einzelnen Kreise misst niemand.").append("</p></section>").toString();
+    }
+
+    /**
+     * The heating circuits between the two manifolds, one pipe per room with its valve: colored from warm to cool
+     * for an open valve, with points the closer the further it is open, moving while the pump runs
+     */
+    private static void kreise(StringBuilder s, Bild b) {
+        java.util.List<Ventile.Kreis> kreise = b.kreise();
+        if (kreise == null || kreise.isEmpty()) {
+            return;
+        }
+        // Switches store 0 and 1: no percent and no bar then
+        boolean schalter = kreise.stream().allMatch(k -> k.wert() <= 1);
+        int oben = 70, abstand = 26, unten = oben + (kreise.size() - 1) * abstand;
+        long offen = kreise.stream().filter(k -> k.wert() > 0).count();
+        s.append("<div class=\"sch-rahmen\"><svg class=\"sch hk").append(Boolean.TRUE.equals(b.heizkreis()) ? " kreis" : "")
+                .append("\" viewBox=\"0 0 760 ").append(unten + 54).append("\" role=\"img\" aria-label=\"Heizkreise: ")
+                .append(offen).append(" von ").append(kreise.size()).append(" Ventilen offen\">"
+                        + "<defs><linearGradient id=\"hk-verlauf\" gradientUnits=\"userSpaceOnUse\" x1=\"250\" y1=\"0\" "
+                        + "x2=\"600\" y2=\"0\"><stop class=\"sch-warm\" offset=\"0\"/><stop class=\"sch-kalt\" offset=\"1\"/>"
+                        + "</linearGradient></defs>"
+                        + "<text class=\"sch-name\" x=\"232\" y=\"34\">Vorlauf</text>"
+                        + "<text class=\"sch-name\" x=\"618\" y=\"34\">Rücklauf</text>"
+                        + "<text class=\"sch-zeile\" x=\"425\" y=\"34\">Offen <tspan class=\"sch-wert\">").append(offen)
+                .append(" von ").append(kreise.size()).append("</tspan></text>")
+                .append("<rect class=\"hk-balken vl\" x=\"224\" y=\"").append(oben - 18).append("\" width=\"16\" height=\"")
+                .append(unten - oben + 36).append("\" rx=\"8\"/><rect class=\"hk-balken rl\" x=\"610\" y=\"")
+                .append(oben - 18).append("\" width=\"16\" height=\"").append(unten - oben + 36).append("\" rx=\"8\"/>")
+                .append("<path class=\"hk-zu vl\" d=\"M232 ").append(unten + 18).append("v22H160\"/>"
+                        + "<path class=\"hk-zu rl\" d=\"M618 ").append(unten + 18).append("v22H680\"/>"
+                        + "<text class=\"sch-klein hk-links\" x=\"152\" y=\"").append(unten + 44).append("\">vom Puffer</text>"
+                        + "<text class=\"sch-klein hk-rechts\" x=\"688\" y=\"").append(unten + 44).append("\">zum Puffer</text>");
+        int y = oben;
+        for (Ventile.Kreis k : kreise) {
+            boolean auf = k.wert() > 0;
+            double anteil = schalter ? 0.5 : Math.min(1, k.wert() / 100);
+            String rohr = "M240 " + y + "H610";
+            s.append("<g class=\"hk-kreis").append(auf ? " auf" : "").append("\"><text class=\"hk-raum\" x=\"206\" y=\"")
+                    .append(y + 5).append("\">").append(Rahmen.text(k.name())).append("</text><path class=\"hk-rohr\" d=\"")
+                    .append(rohr).append("\"/>");
+            if (auf) {
+                s.append("<path class=\"hk-fluss ").append(anteil > 0.6 ? "dicht" : anteil > 0.25 ? "mittel" : "weit")
+                        .append("\" d=\"").append(rohr).append("\"/>");
+            }
+            s.append("<path class=\"hk-ventil\" d=\"M262 ").append(y - 7).append("v14l12-7zM286 ").append(y - 7)
+                    .append("v14l-12-7z\"/>");
+            if (!schalter) {
+                s.append("<rect class=\"hk-spur\" x=\"644\" y=\"").append(y - 4).append("\" width=\"60\" height=\"8\" rx=\"4\"/>");
+                if (auf) {
+                    s.append("<rect class=\"hk-stand\" x=\"644\" y=\"").append(y - 4).append("\" width=\"")
+                            .append(String.format(Locale.ROOT, "%.1f", Math.max(8, 60 * anteil)))
+                            .append("\" height=\"8\" rx=\"4\"/>");
+                }
+            }
+            s.append("<text class=\"hk-wert\" x=\"752\" y=\"").append(y + 5).append("\"><tspan class=\"sch-wert\">")
+                    .append(!auf ? "zu" : schalter ? "auf" : String.format(Locale.GERMANY, "%.0f %%", k.wert()))
+                    .append("</tspan></text></g>");
+            y += abstand;
+        }
+        s.append("</svg></div>");
     }
 
     private static void titel(StringBuilder s, int x, String name, String label, Double wert, int stellen,
@@ -243,12 +308,44 @@ public final class Schema {
             .sch-kalt { stop-color: var(--ruecklauf); }
             .sch.kreis .sch-rohr.ohne { stroke: url(#sch-kreis); stroke-opacity: 0.45; }
             .sch.kreis .sch-fluss.kreis { stroke: url(#sch-kreis); }
+            .sch.hk { max-width: 760px; margin-top: 14px; }
+            .sch.hk .hk-raum, .sch.hk .hk-wert, .sch.hk .hk-links { text-anchor: end; }
+            .sch.hk .hk-rechts { text-anchor: start; }
+            .sch.hk .hk-wert { font-weight: 650; }
+            .hk-kreis:not(.auf) text, .hk-kreis:not(.auf) .sch-wert { fill: var(--muted); }
+            .hk-balken.vl { fill: color-mix(in srgb, var(--vorlauf) 55%, var(--bg)); }
+            .hk-balken.rl { fill: color-mix(in srgb, var(--ruecklauf) 55%, var(--bg)); }
+            .hk-zu { fill: none; stroke-width: 8; }
+            .hk-zu.vl { stroke: color-mix(in srgb, var(--vorlauf) 45%, var(--bg)); }
+            .hk-zu.rl { stroke: color-mix(in srgb, var(--ruecklauf) 45%, var(--bg)); }
+            .hk-rohr { fill: none; stroke: var(--line); stroke-width: 8; }
+            .hk-kreis.auf .hk-rohr { stroke: url(#hk-verlauf); stroke-opacity: 0.45; }
+            .hk-ventil { fill: var(--card); stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; }
+            .hk-kreis.auf .hk-ventil { stroke: var(--vorlauf); }
+            /* Points only while the pump of the circuits runs; the further open, the closer together */
+            .hk-fluss { fill: none; stroke: url(#hk-verlauf); stroke-width: 3; stroke-linecap: round; opacity: 0; }
+            .sch.kreis .hk-fluss { opacity: 1; }
+            .hk-fluss.weit { stroke-dasharray: 1 35; }
+            .hk-fluss.mittel { stroke-dasharray: 1 23; }
+            .hk-fluss.dicht { stroke-dasharray: 1 11; }
+            /* Pump of the circuits off: no water moves, pipes grey as in the drawing above; the valves keep their color */
+            .sch.hk:not(.kreis) .hk-balken, .sch.hk:not(.kreis) .hk-zu { fill: var(--line); stroke: var(--line); }
+            .sch.hk:not(.kreis) .hk-zu { fill: none; }
+            .sch.hk:not(.kreis) .hk-kreis.auf .hk-rohr { stroke: var(--line); stroke-opacity: 1; }
+            .hk-spur { fill: var(--off-bg); }
+            .hk-stand { fill: var(--accent); }
+            @keyframes hk-weit { to { stroke-dashoffset: -36; } }
+            @keyframes hk-mittel { to { stroke-dashoffset: -24; } }
+            @keyframes hk-dicht { to { stroke-dashoffset: -12; } }
             @keyframes sch-dreh { to { transform: rotate(360deg); } }
             @keyframes sch-fliess { to { stroke-dashoffset: -18; } }
             @media (prefers-reduced-motion: no-preference) {
               .sch.heizt .sch-rotor { animation: sch-dreh 2.4s linear infinite; }
               .sch.pumpe .sch-fluss { animation: sch-fliess 0.9s linear infinite; }
               .sch.kreis .sch-fluss.kreis { animation: sch-fliess 1.5s linear infinite; }
+              .sch.kreis .hk-fluss.weit { animation: hk-weit 3s linear infinite; }
+              .sch.kreis .hk-fluss.mittel { animation: hk-mittel 2s linear infinite; }
+              .sch.kreis .hk-fluss.dicht { animation: hk-dicht 1s linear infinite; }
             }
             """;
 }

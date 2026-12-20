@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 
 /**
  * How many valves of the heating circuits are open. The heat pump does not know them: the positions come from
- * Home Assistant entities in InfluxDB, e.g. the actuators of a KNX or another room control, set on the
+ * Home Assistant entities in InfluxDB (with their display name, the tag friendly_name), e.g. the actuators of a KNX or another room control, set on the
  * configuration page (auswertung.ventile.entities). Read every minute in the background; without the setting
  * nothing is read and the drawing of the plant shows nothing.
  */
@@ -38,10 +38,17 @@ public class Ventile {
     private static final Pattern EINTRAG = Pattern.compile("\\*?[A-Za-z0-9_]{1,64}\\*?");
 
     /**
+     * One valve: name of the room and position, percent or 0 and 1
+     */
+    public record Kreis(String name, double wert) {
+    }
+
+    /**
      * @param offen  valves with a position above 0
      * @param gesamt entities with a value
+     * @param kreise the valves by name, at most HOECHSTENS
      */
-    public record Stand(int offen, int gesamt, Instant gelesen) {
+    public record Stand(int offen, int gesamt, Instant gelesen, List<Kreis> kreise) {
     }
 
     private final Logger logger = LoggerFactory.getLogger(Ventile.class);
@@ -51,7 +58,7 @@ public class Ventile {
     private Konfiguration konfiguration;
     private volatile Stand stand;
     // Last value per entity, the setting it belongs to and the time of the last long search; only used by lesen()
-    private final Map<String, Double> letzte = new java.util.HashMap<>();
+    private final Map<String, InfluxController.Letzter> letzte = new java.util.HashMap<>();
     private String gelesenFuer = "";
     private Instant ganzGelesen;
 
@@ -91,11 +98,63 @@ public class Ventile {
         }
         return "from(bucket: \"" + bucket + "\") |> range(start: -" + spanne.toMinutes() + "m)"
                 + " |> filter(fn: (r) => r._field == \"value\" and r.entity_id =~ /^(" + muster + ")$/)"
-                + " |> group(columns: [\"entity_id\"]) |> last()";
+                // Several series of one entity, e.g. after it was renamed, come one after the other: by time first
+                + " |> group(columns: [\"entity_id\"]) |> sort(columns: [\"_time\"]) |> last()";
     }
 
-    static Stand zaehlen(Map<String, Double> letzte, Instant jetzt) {
-        return new Stand((int) letzte.values().stream().filter(v -> v > 0).count(), letzte.size(), jetzt);
+    static Stand zaehlen(Map<String, InfluxController.Letzter> letzte, Instant jetzt) {
+        List<String> entities = new ArrayList<>(letzte.keySet());
+        List<String> roh = new ArrayList<>();
+        for (String entity : entities) {
+            String name = letzte.get(entity).name();
+            roh.add(name == null || name.isBlank() ? entity.replace('_', ' ') : name.trim());
+        }
+        List<String> namen = namen(roh);
+        List<Kreis> kreise = new ArrayList<>();
+        for (int n = 0; n < entities.size(); n++) {
+            kreise.add(new Kreis(namen.get(n), letzte.get(entities.get(n)).wert()));
+        }
+        kreise.sort(java.util.Comparator.comparing(Kreis::name, String.CASE_INSENSITIVE_ORDER));
+        return new Stand((int) kreise.stream().filter(k -> k.wert() > 0).count(), kreise.size(), jetzt,
+                List.copyOf(kreise.subList(0, Math.min(kreise.size(), HOECHSTENS))));
+    }
+
+    /**
+     * The names without the words all of them begin or end with: "Bad Stellgröße Heizung" and "Flur Stellgröße
+     * Heizung" become "Bad" and "Flur". At least one word of every name stays.
+     */
+    static List<String> namen(List<String> roh) {
+        if (roh.size() < 2) {
+            return roh;
+        }
+        List<String[]> worte = roh.stream().map(n -> n.split("\\s+")).toList();
+        int kuerzeste = worte.stream().mapToInt(w -> w.length).min().orElse(1);
+        int vorn = 0;
+        while (vorn < kuerzeste - 1 && gleich(worte, vorn, true)) {
+            vorn++;
+        }
+        int hinten = 0;
+        while (vorn + hinten < kuerzeste - 1 && gleich(worte, hinten, false)) {
+            hinten++;
+        }
+        List<String> namen = new ArrayList<>();
+        for (String[] w : worte) {
+            namen.add(String.join(" ", java.util.Arrays.copyOfRange(w, vorn, w.length - hinten)));
+        }
+        return namen;
+    }
+
+    private static boolean gleich(List<String[]> worte, int stelle, boolean vonVorn) {
+        String erstes = null;
+        for (String[] w : worte) {
+            String wort = w[vonVorn ? stelle : w.length - 1 - stelle];
+            if (erstes == null) {
+                erstes = wort;
+            } else if (!erstes.equalsIgnoreCase(wort)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -130,7 +189,8 @@ public class Ventile {
             String fuer = bucket + " " + eintraege;
             boolean ganz = !fuer.equals(gelesenFuer) || ganzGelesen == null
                     || Duration.between(ganzGelesen, jetzt).compareTo(GANZ_NEU) > 0;
-            Map<String, Double> neu = influx.letzteJe(flux(bucket, eintraege, ganz ? SUCHEN : KURZ), "entity_id");
+            Map<String, InfluxController.Letzter> neu = influx.letzteJe(flux(bucket, eintraege, ganz ? SUCHEN : KURZ),
+                    "entity_id", "friendly_name");
             if (ganz) {
                 letzte.clear();
                 gelesenFuer = fuer;
