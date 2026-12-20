@@ -27,6 +27,8 @@ public class StatusService {
     @Autowired
     private Waermepumpe wp;
     @Autowired
+    private Ventile ventile;
+    @Autowired
     private CanBus can;
     @Autowired
     private WaermebedarfVergleich vergleich;
@@ -180,6 +182,7 @@ public class StatusService {
         Double aussen = aktuell(wp::getAussentempWpm, jetzt);
         // The pump of the heating circuits behind the buffer, as the manager switches it; null without a value
         Boolean heizkreis = aktuell(wp::isHeizkreispumpeOn, jetzt);
+        Ventile.Stand offen = ventile.stand();
         return new Schema.Bild(Boolean.TRUE.equals(abtauung) ? "abtauen" : laeuft == null ? "unbekannt"
                 : laeuft ? "heizt" : "steht",
                 durchfluss != null && durchfluss > 0.5,
@@ -191,7 +194,8 @@ public class StatusService {
                 aktuell(wp::getRuecklaufWpm, jetzt), aktuell(wp::getVorlaufSoll, jetzt), durchfluss,
                 aktuell(wp::getVerdichterDrehzahl, jetzt), schein == null ? null : Waermepumpe.wirkleistung(schein),
                 aktuell(wp::getWaermeleistung, jetzt), aktuell(wp::getHeizungsdruck, jetzt),
-                aktuell(wp::getArbeitszahl, jetzt), seit(laeuft, abtauung, jetzt));
+                aktuell(wp::getArbeitszahl, jetzt), seit(laeuft, abtauung, jetzt),
+                offen == null ? null : offen.offen(), offen == null ? null : offen.gesamt());
     }
 
     /**

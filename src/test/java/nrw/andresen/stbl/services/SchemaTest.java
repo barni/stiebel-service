@@ -11,7 +11,7 @@ public class SchemaTest {
     @Test
     public void testHeizt() {
         String html = Schema.html(new Schema.Bild("heizt", true, false, true, 9.8, 33.1, 28.6, 28.4, 29.0, 14.2, 42.0,
-                620.0, 3.2, 1.74, 5.2, "2:10 h"));
+                620.0, 3.2, 1.74, 5.2, "2:10 h", 9, 13));
         // The classes switch the movement on: the fan while heating, the water while the pump runs
         assertTrue(html.contains("<svg class=\"sch heizt pumpe kreis\""));
         assertTrue(html.contains("<text class=\"sch-zahl vl\" x=\"255\" y=\"138\"><tspan class=\"sch-wert\">33,1 °C</tspan>"));
@@ -30,6 +30,8 @@ public class SchemaTest {
         assertTrue(html.contains("<tspan class=\"sch-wert\">4,5 K</tspan>"));
         assertTrue(html.contains("Arbeitszahl ≈ <tspan class=\"sch-wert\">5,2</tspan>"));
         assertTrue(html.contains(">Heizt seit 2:10 h</span>"));
+        // Open valves only with the setting for them
+        assertTrue(html.contains("Offen <tspan class=\"sch-wert\">9 von 13</tspan>"));
         // Heating circuits from warm to cool while their pump runs
         assertTrue(html.contains("<linearGradient id=\"sch-kreis\" gradientUnits=\"userSpaceOnUse\""));
         assertTrue(Schema.CSS.contains(".sch.kreis .sch-fluss.kreis { stroke: url(#sch-kreis); }"));
@@ -40,12 +42,12 @@ public class SchemaTest {
     @Test
     public void testAbtauenUndOhneWerte() {
         String abtauen = Schema.html(new Schema.Bild("abtauen", true, true, false, -2.0, 24.0, 27.0, 28.0, 30.0, 20.0, 60.0,
-                1500.0, null, 1.7, null, null));
+                1500.0, null, 1.7, null, null, null, null));
         assertTrue(abtauen.contains("<svg class=\"sch abtauen pumpe heizstab\"") && abtauen.contains(">Taut ab</span>"));
         assertTrue(abtauen.contains("Wärme ≈ <tspan class=\"sch-wert\">–</tspan>") && abtauen.contains("Heizstab an"));
         // Dead CAN bus: no value, no movement
         String ohne = Schema.html(new Schema.Bild("unbekannt", false, false, null, null, null, null, null, null, null, null,
-                null, null, null, null, null));
+                null, null, null, null, null, null, null));
         assertTrue(ohne.contains("<svg class=\"sch unbekannt\"") && ohne.contains(">Keine Daten</span>"));
         assertFalse(ohne.contains("°C</tspan>"));
         assertTrue(ohne.contains("Pumpe <tspan class=\"sch-wert\">–</tspan>"));
@@ -54,8 +56,9 @@ public class SchemaTest {
         assertTrue(abtauen.contains("Pumpe <tspan class=\"sch-wert\">aus</tspan>"));
         // Standing still in the heating season: the heat pump rests, the circuits keep flowing
         String steht = Schema.html(new Schema.Bild("steht", false, false, true, 9.0, 28.0, 27.0, 27.5, 28.0, 0.0, 0.0,
-                0.0, 0.0, 1.7, null, "42 min"));
+                0.0, 0.0, 1.7, null, "42 min", null, null));
         assertTrue(steht.contains("<svg class=\"sch steht kreis\"") && steht.contains(">Stillstand seit 42 min</span>"));
+        assertFalse(steht.contains(">Offen "));
         // No spread without water flowing through the heat pump
         assertFalse(steht.contains(" K</tspan>"));
     }

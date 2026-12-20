@@ -156,6 +156,13 @@ public class Konfiguration {
             new Feld("auswertung.haushalt.alarm", AUSWERTUNG, "Hauszähler: Warnung nach Stunden ohne Wert", "h",
                     Typ.GANZZAHL, "2", 0, 8760, "Warnung, wenn der Hauszähler so lange keinen Wert liefert. Ein "
                     + "Smartmeter meldet meist alle paar Minuten. 0: keine Warnung."),
+            new Feld("auswertung.ventile.bucket", AUSWERTUNG, "Bucket der Ventile", "", Typ.TEXT, "", 0, 0,
+                    "InfluxDB-Bucket mit den Stellungen der Ventile aus Home Assistant. Leer: Bucket des Dienstes."),
+            new Feld("auswertung.ventile.entities", AUSWERTUNG, "Entities der Ventile", "", Typ.TEXT, "", 0, 0,
+                    "Home-Assistant-Entities mit der Stellung der Ventile der Heizkreise, mit Komma getrennt, zum "
+                    + "Beispiel die Stellgrößen der Raumregler in Prozent oder Schalter mit 0 und 1. Ein * am Anfang "
+                    + "oder Ende steht für beliebige Zeichen, etwa *_stellgroesse_heizung. Das Anlagenschema zeigt "
+                    + "dann, wie viele Ventile offen sind (Wert über 0). Leer: keine Anzeige."),
             new Feld("auswertung.strompreis", AUSWERTUNG, "Strompreis", "€/kWh", Typ.ZAHL, null, 0, 2,
                     "Arbeitspreis je kWh, zum Beispiel 0,2873, bis zu vier Nachkommastellen. Damit zeigt der Jahresvergleich auch die Kosten in Euro, "
                     + "ohne Grundpreis. Leer: keine Kosten."),
@@ -341,7 +348,7 @@ public class Konfiguration {
                     "auswertung.strompreis", "waermepumpe.modell", "auswertung.geraet.1.alarm",
                     "auswertung.geraet.2.alarm", "auswertung.geraet.3.alarm", "auswertung.geraet.4.alarm",
                     "auswertung.geraet.5.alarm", "auswertung.haushalt.alarm", "auswertung.aussentemp.alarm",
-                    "auswertung.pv.alarm"),
+                    "auswertung.pv.alarm", Ventile.BUCKET, Ventile.ENTITIES),
             FELDER.stream().map(Feld::name).filter(n -> n.startsWith("warnung."))).collect(
             java.util.stream.Collectors.toUnmodifiableSet());
 
@@ -526,6 +533,9 @@ public class Konfiguration {
                         throw new IllegalArgumentException("nur Buchstaben, Ziffern und . _ -, höchstens 64 Zeichen");
                     }
                     return wert;
+                }
+                if (feld.name().equals(Ventile.ENTITIES)) {
+                    return String.join(",", Ventile.eintraege(wert));
                 }
                 return passend(TEXT, wert, "nur Buchstaben, Ziffern und . _ % + @ -, höchstens 128 Zeichen");
             }

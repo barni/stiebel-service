@@ -18,11 +18,14 @@ public final class Schema {
      * @param pumpe    water flows through the heat pump
      * @param heizstab the electric booster heater is on
      * @param heizkreis the manager has switched on the pump of the heating circuits, null if unknown
+     * @param offen    open valves of the heating circuits and
+     * @param ventile  their number, both null without the setting for them
      * @param seit     how long the heat pump has been running or standing still, e.g. "2:10 h", null if unknown
      */
     public record Bild(String art, boolean pumpe, boolean heizstab, Boolean heizkreis, Double aussen, Double vorlauf, Double ruecklauf,
                        Double puffer, Double pufferSoll, Double durchfluss, Double hz, Double leistungW,
-                       Double waermeKw, Double druck, Double arbeitszahl, String seit) {
+                       Double waermeKw, Double druck, Double arbeitszahl, String seit,
+                       Integer offen, Integer ventile) {
     }
 
     private Schema() {
@@ -100,6 +103,11 @@ public final class Schema {
         zahl(s, 585, 256, b.puffer(), 1, "°C", "");
         klein(s, 375, 226, "Ladekreis");
         klein(s, 712, 232, "Heizkreis");
+        // Valves of the rooms, only with the setting for them
+        if (b.offen() != null && b.ventile() != null) {
+            s.append("<text class=\"sch-zeile\" x=\"700\" y=\"254\">Offen <tspan class=\"sch-wert\">").append(b.offen())
+                    .append(" von ").append(b.ventile()).append("</tspan></text>");
+        }
         unten(s, 115, 298, "Verdichter", b.hz(), 0, "Hz");
         unten(s, 115, 320, "Leistung ≈", b.leistungW(), 0, "W");
         unten(s, 375, 298, "Druck", b.druck(), 2, "bar");

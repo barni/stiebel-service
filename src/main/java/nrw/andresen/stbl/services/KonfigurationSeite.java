@@ -236,6 +236,8 @@ public final class KonfigurationSeite {
                     new Teil("Hauszähler und PV", List.of("auswertung.haushalt.bucket", "auswertung.haushalt.zaehler",
                             "auswertung.haushalt.alarm", "auswertung.pv.ertrag", "auswertung.pv.alarm", "auswertung.pv.einspeisung",
                             "auswertung.strompreis")),
+                    new Teil("Ventile der Heizkreise", List.of("auswertung.ventile.bucket",
+                            "auswertung.ventile.entities")),
                     new Teil("Geräte mit eigenem Zähler", GERAETE))));
 
     /**
