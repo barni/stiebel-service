@@ -116,18 +116,7 @@ public final class Schema {
         unten(s, 375, 342, "Arbeitszahl ≈", b.arbeitszahl(), 1, "");
         s.append("</svg></div>");
         kreise(s, b);
-        return s.append("<p class=\"note\">Vorlauf und Rücklauf sind an der Wärmepumpe gemessen, also "
-                + "zwischen Wärmepumpe und Puffer. Aus den Heizkreisen hinter dem Puffer kommen keine Temperaturen. "
-                + "Sie haben eine eigene Pumpe; das Wasser bewegt sich, solange der "
-                + "Wärmepumpenmanager sie eingeschaltet meldet (Pumpenstatus 0x01D2). Der Verlauf von Rot nach "
-                + "Blau zeigt dann nur, dass das Wasser im Fußboden abkühlt; steht die Pumpe, sind die Heizkreise grau. In der Heizperiode läuft sie "
-                + "durchgehend, auch wenn die Wärmepumpe steht. Die Temperatur im Puffer misst der Fühler unten im Speicher, dort kommt der "
-                + "Rücklauf der Heizkreise an. Die Spreizung ist Vorlauf minus Rücklauf und steht nur da, solange Wasser "
-                + "durch die Wärmepumpe fließt. Beim Abtauen fließt das Wasser in dieselbe Richtung, kommt "
-                + "aber kälter aus dem Außengerät zurück, als es hineinging; die Farben von Vorlauf und Rücklauf "
-                + "tauschen deshalb.").append(b.kreise() == null || b.kreise().isEmpty() ? ""
-                : " Das Bild der Heizkreise zeigt je Raum, wie weit der Raumregler das Ventil öffnet; den Durchfluss "
-                + "der einzelnen Kreise misst niemand.").append("</p></section>").toString();
+        return s.append("</section>").toString();
     }
 
     /**
@@ -141,48 +130,46 @@ public final class Schema {
         }
         // Switches store 0 and 1: no percent and no bar then
         boolean schalter = kreise.stream().allMatch(k -> k.wert() <= 1);
-        int oben = 70, abstand = 26, unten = oben + (kreise.size() - 1) * abstand;
+        int oben = 52, abstand = 26, unten = oben + (kreise.size() - 1) * abstand;
         long offen = kreise.stream().filter(k -> k.wert() > 0).count();
         s.append("<div class=\"sch-rahmen\"><svg class=\"sch hk").append(Boolean.TRUE.equals(b.heizkreis()) ? " kreis" : "")
-                .append("\" viewBox=\"0 0 760 ").append(unten + 54).append("\" role=\"img\" aria-label=\"Heizkreise: ")
+                .append("\" viewBox=\"0 0 560 ").append(unten + 54).append("\" role=\"img\" aria-label=\"Heizkreise: ")
                 .append(offen).append(" von ").append(kreise.size()).append(" Ventilen offen\">"
-                        + "<defs><linearGradient id=\"hk-verlauf\" gradientUnits=\"userSpaceOnUse\" x1=\"250\" y1=\"0\" "
-                        + "x2=\"600\" y2=\"0\"><stop class=\"sch-warm\" offset=\"0\"/><stop class=\"sch-kalt\" offset=\"1\"/>"
+                        + "<defs><linearGradient id=\"hk-verlauf\" gradientUnits=\"userSpaceOnUse\" x1=\"186\" y1=\"0\" "
+                        + "x2=\"410\" y2=\"0\"><stop class=\"sch-warm\" offset=\"0\"/><stop class=\"sch-kalt\" offset=\"1\"/>"
                         + "</linearGradient></defs>"
-                        + "<text class=\"sch-name\" x=\"232\" y=\"34\">Vorlauf</text>"
-                        + "<text class=\"sch-name\" x=\"618\" y=\"34\">Rücklauf</text>"
-                        + "<text class=\"sch-zeile\" x=\"425\" y=\"34\">Offen <tspan class=\"sch-wert\">").append(offen)
-                .append(" von ").append(kreise.size()).append("</tspan></text>")
-                .append("<rect class=\"hk-balken vl\" x=\"224\" y=\"").append(oben - 18).append("\" width=\"16\" height=\"")
-                .append(unten - oben + 36).append("\" rx=\"8\"/><rect class=\"hk-balken rl\" x=\"610\" y=\"")
+                        + "<text class=\"sch-name\" x=\"168\" y=\"20\">Vorlauf</text>"
+                        + "<text class=\"sch-name\" x=\"428\" y=\"20\">Rücklauf</text>")
+                .append("<rect class=\"hk-balken vl\" x=\"160\" y=\"").append(oben - 18).append("\" width=\"16\" height=\"")
+                .append(unten - oben + 36).append("\" rx=\"8\"/><rect class=\"hk-balken rl\" x=\"420\" y=\"")
                 .append(oben - 18).append("\" width=\"16\" height=\"").append(unten - oben + 36).append("\" rx=\"8\"/>")
-                .append("<path class=\"hk-zu vl\" d=\"M232 ").append(unten + 18).append("v22H160\"/>"
-                        + "<path class=\"hk-zu rl\" d=\"M618 ").append(unten + 18).append("v22H680\"/>"
-                        + "<text class=\"sch-klein hk-links\" x=\"152\" y=\"").append(unten + 44).append("\">vom Puffer</text>"
-                        + "<text class=\"sch-klein hk-rechts\" x=\"688\" y=\"").append(unten + 44).append("\">zum Puffer</text>");
+                .append("<path class=\"hk-zu vl\" d=\"M168 ").append(unten + 18).append("v22H110\"/>"
+                        + "<path class=\"hk-zu rl\" d=\"M428 ").append(unten + 18).append("v22H480\"/>"
+                        + "<text class=\"sch-klein hk-links\" x=\"102\" y=\"").append(unten + 44).append("\">vom Puffer</text>"
+                        + "<text class=\"sch-klein hk-rechts\" x=\"488\" y=\"").append(unten + 44).append("\">zum Puffer</text>");
         int y = oben;
         for (Ventile.Kreis k : kreise) {
             boolean auf = k.wert() > 0;
             double anteil = schalter ? 0.5 : Math.min(1, k.wert() / 100);
-            String rohr = "M240 " + y + "H610";
-            s.append("<g class=\"hk-kreis").append(auf ? " auf" : "").append("\"><text class=\"hk-raum\" x=\"206\" y=\"")
+            String rohr = "M176 " + y + "H420";
+            s.append("<g class=\"hk-kreis").append(auf ? " auf" : "").append("\"><text class=\"hk-raum\" x=\"150\" y=\"")
                     .append(y + 5).append("\">").append(Rahmen.text(k.name())).append("</text><path class=\"hk-rohr\" d=\"")
                     .append(rohr).append("\"/>");
             if (auf) {
                 s.append("<path class=\"hk-fluss ").append(anteil > 0.6 ? "dicht" : anteil > 0.25 ? "mittel" : "weit")
                         .append("\" d=\"").append(rohr).append("\"/>");
             }
-            s.append("<path class=\"hk-ventil\" d=\"M262 ").append(y - 7).append("v14l12-7zM286 ").append(y - 7)
+            s.append("<path class=\"hk-ventil\" d=\"M194 ").append(y - 7).append("v14l12-7zM218 ").append(y - 7)
                     .append("v14l-12-7z\"/>");
             if (!schalter) {
-                s.append("<rect class=\"hk-spur\" x=\"644\" y=\"").append(y - 4).append("\" width=\"60\" height=\"8\" rx=\"4\"/>");
+                s.append("<rect class=\"hk-spur\" x=\"448\" y=\"").append(y - 4).append("\" width=\"50\" height=\"8\" rx=\"4\"/>");
                 if (auf) {
-                    s.append("<rect class=\"hk-stand\" x=\"644\" y=\"").append(y - 4).append("\" width=\"")
-                            .append(String.format(Locale.ROOT, "%.1f", Math.max(8, 60 * anteil)))
+                    s.append("<rect class=\"hk-stand\" x=\"448\" y=\"").append(y - 4).append("\" width=\"")
+                            .append(String.format(Locale.ROOT, "%.1f", Math.max(8, 50 * anteil)))
                             .append("\" height=\"8\" rx=\"4\"/>");
                 }
             }
-            s.append("<text class=\"hk-wert\" x=\"752\" y=\"").append(y + 5).append("\"><tspan class=\"sch-wert\">")
+            s.append("<text class=\"hk-wert\" x=\"552\" y=\"").append(y + 5).append("\"><tspan class=\"sch-wert\">")
                     .append(!auf ? "zu" : schalter ? "auf" : String.format(Locale.GERMANY, "%.0f %%", k.wert()))
                     .append("</tspan></text></g>");
             y += abstand;
@@ -308,7 +295,8 @@ public final class Schema {
             .sch-kalt { stop-color: var(--ruecklauf); }
             .sch.kreis .sch-rohr.ohne { stroke: url(#sch-kreis); stroke-opacity: 0.45; }
             .sch.kreis .sch-fluss.kreis { stroke: url(#sch-kreis); }
-            .sch.hk { max-width: 760px; margin-top: 14px; }
+            /* Narrow enough for a phone, without the least width of the drawing above */
+            .sch.hk { min-width: 330px; max-width: 580px; margin-top: 14px; }
             .sch.hk .hk-raum, .sch.hk .hk-wert, .sch.hk .hk-links { text-anchor: end; }
             .sch.hk .hk-rechts { text-anchor: start; }
             .sch.hk .hk-wert { font-weight: 650; }
