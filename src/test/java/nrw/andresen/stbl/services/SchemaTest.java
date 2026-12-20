@@ -35,14 +35,16 @@ public class SchemaTest {
         // Open valves only with the setting for them
         assertTrue(html.contains("Offen <tspan class=\"sch-wert\">9 von 13</tspan>"));
         // Picture of the heating circuits: one pipe per room, the name escaped, points by the position
-        assertTrue(html.contains("<svg class=\"sch hk kreis\" viewBox=\"0 0 760 176\""));
+        assertTrue(html.contains("<svg class=\"sch hk kreis\" viewBox=\"0 0 560 158\""));
         assertTrue(html.contains("aria-label=\"Heizkreise: 2 von 3 Ventilen offen\""));
-        assertTrue(html.contains("<g class=\"hk-kreis auf\"><text class=\"hk-raum\" x=\"206\" y=\"75\">Bad &lt;1&gt;</text>"));
-        assertTrue(html.contains("<path class=\"hk-fluss dicht\" d=\"M240 70H610\"/>"));
-        assertTrue(html.contains("<path class=\"hk-fluss weit\" d=\"M240 122H610\"/>"));
-        assertTrue(html.contains("<g class=\"hk-kreis\"><text class=\"hk-raum\" x=\"206\" y=\"101\">Büro</text>"));
+        assertTrue(html.contains("<g class=\"hk-kreis auf\"><text class=\"hk-raum\" x=\"150\" y=\"57\">Bad &lt;1&gt;</text>"));
+        assertTrue(html.contains("<path class=\"hk-fluss dicht\" d=\"M176 52H420\"/>"));
+        assertTrue(html.contains("<path class=\"hk-fluss weit\" d=\"M176 104H420\"/>"));
+        assertTrue(html.contains("<g class=\"hk-kreis\"><text class=\"hk-raum\" x=\"150\" y=\"83\">Büro</text>"));
         assertTrue(html.contains("<tspan class=\"sch-wert\">67 %</tspan>") && html.contains("<tspan class=\"sch-wert\">zu</tspan>"));
-        assertTrue(html.contains("Das Bild der Heizkreise zeigt je Raum"));
+        // The count stands once, in the drawing above; no explaining text below the pictures
+        assertEquals(1, html.split(">Offen ", -1).length - 1);
+        assertFalse(html.contains("class=\"note\""));
         // Heating circuits from warm to cool while their pump runs
         assertTrue(html.contains("<linearGradient id=\"sch-kreis\" gradientUnits=\"userSpaceOnUse\""));
         assertTrue(Schema.CSS.contains(".sch.kreis .sch-fluss.kreis { stroke: url(#sch-kreis); }"));
