@@ -18,10 +18,11 @@ public final class Schema {
      * @param pumpe    water flows through the heat pump
      * @param heizstab the electric booster heater is on
      * @param heizkreis the manager has switched on the pump of the heating circuits, null if unknown
+     * @param seit     how long the heat pump has been running or standing still, e.g. "2:10 h", null if unknown
      */
     public record Bild(String art, boolean pumpe, boolean heizstab, Boolean heizkreis, Double aussen, Double vorlauf, Double ruecklauf,
                        Double puffer, Double pufferSoll, Double durchfluss, Double hz, Double leistungW,
-                       Double waermeKw, Double druck) {
+                       Double waermeKw, Double druck, Double arbeitszahl, String seit) {
     }
 
     private Schema() {
@@ -36,67 +37,82 @@ public final class Schema {
         };
         StringBuilder s = new StringBuilder("<section class=\"card schema\" aria-label=\"Anlagenschema\">"
                 + "<div class=\"sch-kopf\"><h2>Anlagenschema</h2><span class=\"sch-zustand ").append(b.art())
-                .append("\">").append(zustand).append("</span></div><div class=\"sch-rahmen\">"
+                .append("\">").append(zustand).append(b.seit() == null ? "" : " seit " + Rahmen.text(b.seit()))
+                .append("</span></div><div class=\"sch-rahmen\">"
                         + "<svg class=\"sch ").append(b.art()).append(b.pumpe() ? " pumpe" : "")
-                .append(b.heizstab() ? " heizstab" : "").append(Boolean.TRUE.equals(b.heizkreis()) ? " kreis" : "").append("\" viewBox=\"0 0 760 310\" role=\"img\" aria-label=\"")
+                .append(b.heizstab() ? " heizstab" : "").append(Boolean.TRUE.equals(b.heizkreis()) ? " kreis" : "").append("\" viewBox=\"0 0 760 357\" role=\"img\" aria-label=\"")
                 .append(Rahmen.text(beschreibung(b, zustand))).append("\">");
         // Color of the heating circuits from the flow at the top to the return at the bottom; in user space, as a
         // horizontal pipe has no height to span a gradient
-        s.append("<defs><linearGradient id=\"sch-kreis\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"130\" "
-                + "x2=\"0\" y2=\"200\"><stop class=\"sch-warm\" offset=\"0\"/><stop class=\"sch-kalt\" offset=\"1\"/>"
+        s.append("<defs><linearGradient id=\"sch-kreis\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"100\" "
+                + "x2=\"0\" y2=\"205\"><stop class=\"sch-warm\" offset=\"0\"/><stop class=\"sch-kalt\" offset=\"1\"/>"
                 + "</linearGradient></defs>");
-        // Pipes below the devices: flow at the top from left to right through the hydraulic module, return at the
-        // bottom from the buffer straight back to the outdoor unit, past the module
-        s.append("<path class=\"sch-rohr vl\" d=\"M210 130H300M450 130H540\"/>"
-                + "<path class=\"sch-rohr rl\" d=\"M540 200H210\"/>"
-                + "<path class=\"sch-fluss vl\" d=\"M210 130H300M450 130H540\"/>"
-                + "<path class=\"sch-fluss rl\" d=\"M540 200H210\"/>"
+        // Pipes below the devices. The buffer has four connections at different heights: in the middle the flow
+        // from the hydraulic module, at the top the flow to the heating circuits, below it their return and at the
+        // bottom the return straight back to the outdoor unit, past the module.
+        s.append("<path class=\"sch-rohr vl\" d=\"M210 150H300M450 150H540\"/>"
+                + "<path class=\"sch-rohr rl\" d=\"M540 252H210\"/>"
+                + "<path class=\"sch-fluss vl\" d=\"M210 150H300M450 150H540\"/>"
+                + "<path class=\"sch-fluss rl\" d=\"M540 252H210\"/>"
                 // No temperatures from the heating circuits: grey while their pump is off, from warm to cool
                 // while it runs, as the water gives its heat to the floor on the way
-                + "<path class=\"sch-rohr ohne\" d=\"M630 130H680M680 200H630\"/>"
-                + "<path class=\"sch-rohr ohne\" d=\"M680 130h60v14h-50v14h50v14h-50v14h50v14h-60\"/>"
+                + "<path class=\"sch-rohr ohne\" d=\"M630 100H680M680 205H630\"/>"
+                + "<path class=\"sch-rohr ohne\" d=\"M680 100h60v21h-50v21h50v21h-50v21h50v21h-60\"/>"
                 // From the buffer through the circuits and back, in one piece so the points keep their distance
-                + "<path class=\"sch-fluss kreis\" d=\"M630 130H740v14h-50v14h50v14h-50v14h50v14H630\"/>");
+                + "<path class=\"sch-fluss kreis\" d=\"M630 100H740v21h-50v21h50v21h-50v21h50v21H630\"/>");
         // Outdoor unit with the fan
-        s.append("<rect class=\"sch-geraet aussen\" x=\"20\" y=\"80\" width=\"190\" height=\"170\" rx=\"14\"/>"
-                + "<circle class=\"sch-ring\" cx=\"115\" cy=\"165\" r=\"60\"/><g class=\"sch-rotor\">"
-                + "<path d=\"M115 165c-6-22 2-44 18-52 8 18 2 40-18 52z\"/>"
-                + "<path d=\"M115 165c-6-22 2-44 18-52 8 18 2 40-18 52z\" transform=\"rotate(120 115 165)\"/>"
-                + "<path d=\"M115 165c-6-22 2-44 18-52 8 18 2 40-18 52z\" transform=\"rotate(240 115 165)\"/></g>"
-                + "<circle class=\"sch-nabe\" cx=\"115\" cy=\"165\" r=\"7\"/>");
+        s.append("<rect class=\"sch-geraet aussen\" x=\"20\" y=\"85\" width=\"190\" height=\"190\" rx=\"14\"/>"
+                + "<circle class=\"sch-ring\" cx=\"115\" cy=\"180\" r=\"60\"/><g class=\"sch-rotor\">"
+                + "<path d=\"M115 180c-6-22 2-44 18-52 8 18 2 40-18 52z\"/>"
+                + "<path d=\"M115 180c-6-22 2-44 18-52 8 18 2 40-18 52z\" transform=\"rotate(120 115 180)\"/>"
+                + "<path d=\"M115 180c-6-22 2-44 18-52 8 18 2 40-18 52z\" transform=\"rotate(240 115 180)\"/></g>"
+                + "<circle class=\"sch-nabe\" cx=\"115\" cy=\"180\" r=\"7\"/>");
         // Hydraulic module: only the flow passes through it, with the booster heater and the buffer loading pump;
         // the order of the two inside the module is not known
-        s.append("<rect class=\"sch-geraet\" x=\"300\" y=\"80\" width=\"150\" height=\"95\" rx=\"14\"/>"
-                + "<path class=\"sch-rohr vl innen\" d=\"M300 130H450\"/>"
-                + "<path class=\"sch-fluss vl\" d=\"M300 130H450\"/>"
-                + "<rect class=\"sch-stab\" x=\"314\" y=\"119\" width=\"60\" height=\"22\" rx=\"6\"/>"
-                + "<path class=\"sch-wendel\" d=\"M321 130l6-6 8 12 8-12 8 12 8-12 6 6\"/>"
-                + "<circle class=\"sch-pumpe\" cx=\"412\" cy=\"130\" r=\"15\"/>"
-                + "<path class=\"sch-pfeil\" d=\"M405 121v18l15-9z\"/>");
+        s.append("<rect class=\"sch-geraet\" x=\"300\" y=\"100\" width=\"150\" height=\"95\" rx=\"14\"/>"
+                + "<path class=\"sch-rohr vl innen\" d=\"M300 150H450\"/>"
+                + "<path class=\"sch-fluss vl\" d=\"M300 150H450\"/>"
+                + "<rect class=\"sch-stab\" x=\"314\" y=\"139\" width=\"60\" height=\"22\" rx=\"6\"/>"
+                + "<path class=\"sch-wendel\" d=\"M321 150l6-6 8 12 8-12 8 12 8-12 6 6\"/>"
+                + "<circle class=\"sch-pumpe\" cx=\"412\" cy=\"150\" r=\"15\"/>"
+                + "<path class=\"sch-pfeil\" d=\"M405 141v18l15-9z\"/>");
         // Buffer
-        s.append("<rect class=\"sch-geraet puffer\" x=\"540\" y=\"70\" width=\"90\" height=\"190\" rx=\"28\"/>");
+        s.append("<rect class=\"sch-geraet puffer\" x=\"540\" y=\"78\" width=\"90\" height=\"200\" rx=\"28\"/>");
         titel(s, 115, "Außengerät", "Außen", b.aussen(), 1, "°C");
         titel(s, 375, "Hydraulikmodul", "Durchfluss", b.durchfluss(), 1, "l/min");
         titel(s, 585, "Puffer", "Soll", b.pufferSoll(), 1, "°C");
         // Pump of the heating circuits in the flow behind the buffer
-        s.append("<circle class=\"sch-pumpe kreis\" cx=\"657\" cy=\"130\" r=\"13\"/>"
-                + "<path class=\"sch-pfeil kreis\" d=\"M651 122v16l13-8z\"/>");
+        s.append("<circle class=\"sch-pumpe kreis\" cx=\"657\" cy=\"100\" r=\"13\"/>"
+                + "<path class=\"sch-pfeil kreis\" d=\"M651 92v16l13-8z\"/>");
         s.append("<text class=\"sch-name\" x=\"700\" y=\"40\">Heizkreise</text>"
                 + "<text class=\"sch-zeile\" x=\"700\" y=\"62\">Pumpe <tspan class=\"sch-wert\">")
                 .append(b.heizkreis() == null ? "–" : b.heizkreis() ? "an" : "aus").append("</tspan></text>");
-        wert(s, 255, 118, "Vorlauf", b.vorlauf(), 1, "°C", "vl");
-        wert(s, 255, 224, "Rücklauf", b.ruecklauf(), 1, "°C", "rl");
-        zahl(s, 585, 171, b.puffer(), 1, "°C", "");
-        unten(s, 115, 274, "Verdichter", b.hz(), 0, "Hz");
-        unten(s, 115, 296, "Leistung ≈", b.leistungW(), 0, "W");
-        unten(s, 375, 274, "Druck", b.druck(), 2, "bar");
-        unten(s, 375, 296, "Wärme ≈", b.waermeKw(), 1, "kW");
+        klein(s, 255, 120, "Vorlauf");
+        zahl(s, 255, 138, b.vorlauf(), 1, "°C", "vl");
+        // The spread only says something while the water flows
+        Double spreizung = b.pumpe() && b.vorlauf() != null && b.ruecklauf() != null
+                ? b.vorlauf() - b.ruecklauf() : null;
+        klein(s, 255, 180, "Spreizung");
+        unten(s, 255, 198, "", spreizung, 1, "K");
+        klein(s, 255, 222, "Rücklauf");
+        zahl(s, 255, 240, b.ruecklauf(), 1, "°C", "rl");
+        // The sensor of the buffer sits at its bottom
+        zahl(s, 585, 256, b.puffer(), 1, "°C", "");
+        klein(s, 375, 226, "Ladekreis");
+        klein(s, 712, 232, "Heizkreis");
+        unten(s, 115, 298, "Verdichter", b.hz(), 0, "Hz");
+        unten(s, 115, 320, "Leistung ≈", b.leistungW(), 0, "W");
+        unten(s, 375, 298, "Druck", b.druck(), 2, "bar");
+        unten(s, 375, 320, "Wärme ≈", b.waermeKw(), 1, "kW");
+        unten(s, 375, 342, "Arbeitszahl ≈", b.arbeitszahl(), 1, "");
         return s.append("</svg></div><p class=\"note\">Vorlauf und Rücklauf sind an der Wärmepumpe gemessen, also "
                 + "zwischen Wärmepumpe und Puffer. Aus den Heizkreisen hinter dem Puffer kommen keine Temperaturen. "
                 + "Sie haben eine eigene Pumpe; das Wasser bewegt sich, solange der "
                 + "Wärmepumpenmanager sie eingeschaltet meldet (Pumpenstatus 0x01D2). Der Verlauf von Rot nach "
                 + "Blau zeigt dann nur, dass das Wasser im Fußboden abkühlt; steht die Pumpe, sind die Heizkreise grau. In der Heizperiode läuft sie "
-                + "durchgehend, auch wenn die Wärmepumpe steht. Beim Abtauen fließt das Wasser in dieselbe Richtung, kommt "
+                + "durchgehend, auch wenn die Wärmepumpe steht. Die Temperatur im Puffer misst der Fühler unten im Speicher, dort kommt der "
+                + "Rücklauf der Heizkreise an. Die Spreizung ist Vorlauf minus Rücklauf und steht nur da, solange Wasser "
+                + "durch die Wärmepumpe fließt. Beim Abtauen fließt das Wasser in dieselbe Richtung, kommt "
                 + "aber kälter aus dem Außengerät zurück, als es hineinging; die Farben von Vorlauf und Rücklauf "
                 + "tauschen deshalb.</p></section>").toString();
     }
@@ -112,11 +128,9 @@ public final class Schema {
                 .append(" <tspan class=\"sch-wert\">").append(text(wert, stellen, einheit)).append("</tspan></text>");
     }
 
-    private static void wert(StringBuilder s, int x, int y, String label, Double wert, int stellen, String einheit,
-                             String klasse) {
-        s.append("<text class=\"sch-klein\" x=\"").append(x).append("\" y=\"").append(y - (y < 150 ? 18 : -18))
-                .append("\">").append(label).append("</text>");
-        zahl(s, x, y, wert, stellen, einheit, klasse);
+    private static void klein(StringBuilder s, int x, int y, String label) {
+        s.append("<text class=\"sch-klein\" x=\"").append(x).append("\" y=\"").append(y).append("\">").append(label)
+                .append("</text>");
     }
 
     private static void zahl(StringBuilder s, int x, int y, Double wert, int stellen, String einheit, String klasse) {
@@ -125,7 +139,8 @@ public final class Schema {
     }
 
     static String text(Double wert, int stellen, String einheit) {
-        return wert == null ? "–" : String.format(Locale.GERMANY, "%." + stellen + "f", wert) + " " + einheit;
+        return wert == null ? "–"
+                : (String.format(Locale.GERMANY, "%." + stellen + "f", wert) + " " + einheit).trim();
     }
 
     /**
@@ -180,7 +195,7 @@ public final class Schema {
             .sch.abtauen .sch-geraet.aussen { stroke: var(--ruecklauf);
               fill: color-mix(in srgb, var(--ruecklauf) 20%, var(--bg)); }
             .sch-ring { fill: none; stroke: var(--line); stroke-width: 2; }
-            .sch-rotor { fill: var(--muted); transform-origin: 115px 165px; transform-box: view-box;
+            .sch-rotor { fill: var(--muted); transform-origin: 115px 180px; transform-box: view-box;
               transition: fill 0.6s; }
             .sch.heizt .sch-rotor { fill: var(--accent); }
             .sch.abtauen .sch-rotor { fill: var(--ruecklauf); }

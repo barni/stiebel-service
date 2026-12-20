@@ -190,7 +190,19 @@ public class StatusService {
                 ruecklauf != null ? ruecklauf : aktuell(wp::getRuecklaufIstTemp, jetzt),
                 aktuell(wp::getRuecklaufWpm, jetzt), aktuell(wp::getVorlaufSoll, jetzt), durchfluss,
                 aktuell(wp::getVerdichterDrehzahl, jetzt), schein == null ? null : Waermepumpe.wirkleistung(schein),
-                aktuell(wp::getWaermeleistung, jetzt), aktuell(wp::getHeizungsdruck, jetzt));
+                aktuell(wp::getWaermeleistung, jetzt), aktuell(wp::getHeizungsdruck, jetzt),
+                aktuell(wp::getArbeitszahl, jetzt), seit(laeuft, abtauung, jetzt));
+    }
+
+    /**
+     * How long the heat pump has been running or standing still, null while defrosting or without a known time
+     */
+    private String seit(Boolean laeuft, Boolean abtauung, Instant jetzt) {
+        if (laeuft == null || Boolean.TRUE.equals(abtauung)) {
+            return null;
+        }
+        Instant beginn = laeuft ? wp.getLaufBeginn() : wp.getVerdichterGestopptUm();
+        return beginn == null ? null : SignalService.dauer(beginn, jetzt);
     }
 
     private static String zahl(double wert, int stellen, String einheit) {
