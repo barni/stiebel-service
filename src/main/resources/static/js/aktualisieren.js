@@ -1,10 +1,17 @@
 // Updates the page in place every n seconds (data-aktualisieren on <body>) instead of reloading it: fetches the same
 // address and morphs <main> with idiomorph, so scroll position, an open tooltip, folded areas and the course dialog
 // stay as they are. Not in a hidden tab, at once when it is shown again. Without a network the page stays as it is.
+// After a new version of the service the style sheet or the scripts differ: then the page is loaded as a whole once,
+// as new content with the old style sheet does not fit together.
 (() => {
   const sekunden = Number(document.body.dataset.aktualisieren);
   if (!sekunden || typeof Idiomorph === 'undefined') return;
   let laeuft = false;
+  // Style sheets and scripts as the server delivers them. Taken from the fetched pages only, not from the live
+  // document, so a style element added at run time does not count as a new version.
+  let kopf = null;
+  const kopfVon = d => [...d.querySelectorAll('style')].map(s => s.textContent).join('\n') + '\n'
+    + [...d.querySelectorAll('script[src], link[rel=stylesheet]')].map(e => e.getAttribute('src') || e.getAttribute('href')).join('\n');
   // Values that light up briefly when they change; numbers count to the new value
   const WERTE = '.kachel-wert, .zahl-wert, .jetzt-zustand, .s-wert, .sch-wert';
   const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -70,6 +77,9 @@
       const neu = new DOMParser().parseFromString(await antwort.text(), 'text/html');
       const main = neu.querySelector('main');
       if (!main) return;
+      const kopfNeu = kopfVon(neu);
+      if (kopf !== null && kopf !== kopfNeu) { location.reload(); return; }
+      kopf = kopfNeu;
       const vorher = merken();
       Idiomorph.morph(document.querySelector('main'), main, {
         callbacks: {
