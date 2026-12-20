@@ -39,7 +39,10 @@ before you rely on it.
 - **Plant** `/anlage` starts with a drawing of the plant: outdoor unit, hydraulic module, buffer and heating
   circuits with the current temperatures, flow, pressure and power. The fan turns while heating, the water moves
   in the pipes while it flows, the outdoor unit turns blue while defrosting and the booster heater red when it is
-  on. Values older than 5 minutes are not shown. Below it all current values, the warnings, the fault list and the evaluations. A
+  on. Values older than 5 minutes are not shown. With `auswertung.ventile.entities` (Home Assistant entities with
+  the position of the valves of the heating circuits, in `auswertung.ventile.bucket`; separated by commas, `*` at the
+  beginning or the end for any characters, e.g. `*_stellgroesse_heizung`) the drawing also shows how many valves are
+  open (value above 0). Below it all current values, the warnings, the fault list and the evaluations. A
   click on a value that is stored in InfluxDB shows its course
   as chart, selectable for 6 h, 24 h, 7 days, 30 days or 1 year (from `/history/<name>?range=6h|24h|7d|30d|1y`,
   name as in InfluxDB without `WP_`, e.g. `/history/VorlaufIstTemp?range=7d`; means over 1 min to 12 h, default

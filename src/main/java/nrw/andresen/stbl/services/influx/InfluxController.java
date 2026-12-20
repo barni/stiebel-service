@@ -205,6 +205,22 @@ public class InfluxController {
     }
 
     /**
+     * The value of each table of a Flux query by one of its columns, e.g. the last value per entity. Tables
+     * without a number or without the column are skipped.
+     */
+    public Map<String, Double> letzteJe(String flux, String spalte) {
+        Map<String, Double> werte = new LinkedHashMap<>();
+        for (FluxTable table : client().getQueryApi().query(flux, org)) {
+            for (FluxRecord record : table.getRecords()) {
+                if (record.getValue() instanceof Number wert && record.getValueByKey(spalte) instanceof String name) {
+                    werte.put(name, wert.doubleValue());
+                }
+            }
+        }
+        return werte;
+    }
+
+    /**
      * True if InfluxDB answers
      */
     public boolean erreichbar() {

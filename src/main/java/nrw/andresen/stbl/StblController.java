@@ -334,6 +334,9 @@ public class StblController {
                 } else if (name.startsWith("auswertung.") && name.endsWith(".alarm")) {
                     // Read from the file at every check, nothing to hand over
                     logger.info("Days without a value for " + name + " taken over: " + wert.datei());
+                } else if (name.startsWith("auswertung.ventile.")) {
+                    // Read from the file every minute, nothing to hand over
+                    logger.info("Setting " + name + " taken over");
                 } else if (name.equals("auswertung.strompreis")) {
                     jahresvergleich.preisSetzen(wert.datei());
                 } else if (!ueberwachung.schwelleSetzen(name, wert.datei())) {

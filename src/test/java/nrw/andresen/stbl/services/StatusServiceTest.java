@@ -45,6 +45,8 @@ public class StatusServiceTest {
     private Verlauf24h verlauf24h;
     @Mock(answer = Answers.RETURNS_DEEP_STUBS)
     private Zustand zustand;
+    @Mock
+    private Ventile ventile;
     @InjectMocks
     private StatusService status;
 
