@@ -164,7 +164,7 @@ before you rely on it.
 - **Heating pressure at 30 °C**: the pressure rises about 0.028 bar per K of water temperature, so a loss of a few
   hundredths is hidden in the raw value. The page Zustand converts the pressure of the steady run to 30 °C (mean of
   flow and return), per day, and rates the loss since November (or since the last refill) against the same span of
-  the winters before: beobachten from 0.06 bar in 30 days or 0.22 bar in the winter, auffällig with more than
+  the winters before: beobachten from 0.09 bar in 30 days or 0.22 bar in the winter, auffällig with more than
   0.06 bar in two months in a row or more than 0.22 bar before March. The current value is shown on the tile of
   the overview and stored as `WP_Heizungsdruck30` with every calculation.
 - **Mail of a warning**: what was measured, how often this warning came in the last 12 months and how long it

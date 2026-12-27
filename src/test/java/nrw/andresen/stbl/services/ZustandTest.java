@@ -393,8 +393,11 @@ public class ZustandTest {
         assertTrue(p.hinweis().startsWith("Bei 30 °C jetzt 1,78 bar, am 07.11. 1,82 bar; in den letzten 30 Tagen "
                 + "0,03 bar Verlust."), p.hinweis());
 
-        // A step of 0.07 bar in the last weeks: more than 0.06 bar in 30 days, only observed
-        reihen.put("2026/27", winter(2026, 48, 1.82, 0.001, 35, 0.07));
+        // A step of 0.05 bar in the last weeks: 0.08 bar in 30 days, as in every winter before
+        reihen.put("2026/27", winter(2026, 48, 1.82, 0.001, 35, 0.05));
+        assertEquals("unauffällig", Zustand.druckverlustWinter(reihen, List.of(), heute).status());
+        // A step of 0.10 bar: more than 0.09 bar in 30 days, only observed
+        reihen.put("2026/27", winter(2026, 48, 1.82, 0.001, 35, 0.10));
         assertEquals("beobachten", Zustand.druckverlustWinter(reihen, List.of(), heute).status());
         // More than 0.22 bar before March
         reihen.put("2026/27", winter(2026, 48, 1.82, 0.001, 10, 0.2));

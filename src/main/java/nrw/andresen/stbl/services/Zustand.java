@@ -85,6 +85,9 @@ public class Zustand {
     // month, in steps (57 to 75 % of it in the strongest quarter of the weeks), so one month alone says little
     static final double VERLUST_WINTER_BAR = 0.22;
     static final double VERLUST_MONAT_BAR = 0.06;
+    // One month alone: every winter 2022 to 2026 had days with 0.06 to 0.08 bar in 30 days when a step fell into
+    // the span, so only more than that is worth a look
+    static final double VERLUST_MONAT_BEOBACHTEN_BAR = 0.09;
     // Saturation (dew line) of R410A: absolute pressure in bar and temperature in °C
     private static final double[][] R410A = {{2.70, -30}, {3.30, -25}, {3.99, -20}, {4.80, -15}, {5.73, -10},
             {6.79, -5}, {7.99, 0}, {9.34, 5}, {10.86, 10}, {12.55, 15}, {14.43, 20}, {16.5, 25}, {18.9, 30},
@@ -558,7 +561,7 @@ public class Zustand {
     static Pruefung druckverlustWinter(SortedMap<String, SortedMap<LocalDate, Double>> reihen,
                                        List<Nachfuellung> nachfuellungen, LocalDate heute) {
         String name = "Druckverlust im Winter bei 30 °C";
-        String regel = "beobachten ab " + ZustandSeite.zahl(VERLUST_MONAT_BAR, 2) + " bar in 30 Tagen oder "
+        String regel = "beobachten ab " + ZustandSeite.zahl(VERLUST_MONAT_BEOBACHTEN_BAR, 2) + " bar in 30 Tagen oder "
                 + ZustandSeite.zahl(VERLUST_WINTER_BAR, 2) + " bar seit Beginn, auffällig bei mehr als "
                 + ZustandSeite.zahl(VERLUST_MONAT_BAR, 2) + " bar in zwei Monaten nacheinander oder mehr als "
                 + ZustandSeite.zahl(VERLUST_WINTER_BAR, 2) + " bar vor März";
@@ -614,7 +617,7 @@ public class Zustand {
         boolean zweiMonate = monat != null && monatDavor != null && monat > VERLUST_MONAT_BAR
                 && monatDavor > VERLUST_MONAT_BAR;
         String status = zweiMonate || (vorMaerz && verlust > VERLUST_WINTER_BAR) ? "auffällig"
-                : (monat != null && monat > VERLUST_MONAT_BAR) || verlust > VERLUST_WINTER_BAR ? "beobachten"
+                : (monat != null && monat > VERLUST_MONAT_BEOBACHTEN_BAR) || verlust > VERLUST_WINTER_BAR ? "beobachten"
                 : "unauffällig";
         String hinweis = "Bei 30 °C jetzt " + ZustandSeite.zahl(jetzt, 2) + " bar, am " + datum(von) + " "
                 + ZustandSeite.zahl(anfang, 2) + " bar"
